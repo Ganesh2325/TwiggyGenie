@@ -81,7 +81,14 @@ export function createApp(db: DB) {
     const body = () => readJson(req);
     const started = (token: string) => send(res, 200, { token }, { "set-cookie": sessionCookie(req, token) });
 
-    if (route === "GET /api/health") return send(res, 200, { ok: true, llm: llmConfigured() ? config.llm.model : null });
+    if (pathname === "/api/health" && (req.method === "GET" || req.method === "HEAD")) {
+      if (req.method === "HEAD") {
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        res.end();
+        return;
+      }
+      return send(res, 200, { ok: true, llm: llmConfigured() ? config.llm.model : null });
+    }
     if (route === "GET /api/cities") return send(res, 200, cities(db).map((c) => c.city));
     if (route === "GET /api/chat/logs") return send(res, 200, listChatLogs(db, Number(url.searchParams.get("limit") ?? 100)));
     if (route === "POST /api/auth/signup") {
