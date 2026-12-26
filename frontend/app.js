@@ -152,13 +152,29 @@ async function start() {
   stream = new EventSource("/api/orders/stream");
   stream.addEventListener("status", (e) => {
     const order = JSON.parse(e.data);
-    addMessage("event", `Order from ${order.restaurant.name}: ${order.status.replaceAll("_", " ")}`);
+    addMessage("event", `Order from ${formatRestaurantName(order.restaurant.name)}: ${order.status.replaceAll("_", " ")}`);
     refreshOrders();
   });
 }
 
+function formatRestaurantName(name, city = me?.city) {
+  if (!name) return "";
+  const clean = String(name).replace(/\s+\d+$/, "");
+  return city ? `${clean} (${city})` : clean;
+}
+
+function formatBotText(text) {
+  const city = me?.city;
+  if (!city) return text;
+  return text.replace(
+    /(\b(?:from|at)\s+)([A-Z][A-Za-z'&]+(?:\s+[A-Z][A-Za-z'&]+){0,3})\s+\d{1,3}\b/g,
+    (_, prefix, name) => `${prefix}${name} (${city})`,
+  );
+}
+
 function addMessage(kind, text) {
-  const node = el("div", { className: `msg ${kind}`, textContent: text });
+  const display = kind === "bot" ? formatBotText(text) : text;
+  const node = el("div", { className: `msg ${kind}`, textContent: display });
   $("#messages").append(node);
   node.scrollIntoView({ block: "end" });
   return node;
@@ -167,43 +183,60 @@ function addMessage(kind, text) {
 async function showSuggestions() {
   const { meal, picks } = await api("/api/suggestions");
   const prompts = [
-    `Recommend ${meal.replace(/^(an?|something) /, "")}`,
-    ...picks.slice(0, 2).map((p) => `${p.name} from ${p.restaurant}`),
-    "Under ₹300, no peanuts",
-    "My usual",
+    { label: `Recommend ${meal.replace(/^(an?|something) /, "")}`, sendText: `Recommend ${meal.replace(/^(an?|something) /, "")}` },
+    ...picks.slice(0, 2).map((p) => ({
+      label: `${p.name} from ${formatRestaurantName(p.restaurant)}`,
+      sendText: `${p.name} from ${p.restaurant}`,
+    })),
+    { label: "Under ₹300, no peanuts", sendText: "Under ₹300, no peanuts" },
+    { label: "My usual", sendText: "My usual" },
   ];
-  $("#chips").replaceChildren(...prompts.map((p) => el("button", { className: "ghost small", textContent: p, onclick: () => send(p) })));
+  $("#chips").replaceChildren(...prompts.map((p) => el("button", { className: "ghost small", textContent: p.label, onclick: () => send(p.sendText) })));
 }
+
+const TOOL_STATUS_LABELS = {
+  search_restaurants: "Searching restaurants…",
+  get_menu: "Checking restaurant menu…",
+  add_to_cart: "Adding to your cart…",
+  view_cart: "Checking your cart…",
+  preview_order: "Preparing order summary…",
+  place_order: "Placing your order…",
+  track_order: "Checking order status…",
+  cancel_order: "Cancelling order…",
+};
 
 async function send(message) {
   addMessage("user", message);
+  const loaderLabel = el("span", { textContent: "Thinking…" });
+  const loader = el("div", { className: "msg bot loading" },
+    el("div", { className: "typing-dots" }, el("span"), el("span"), el("span")),
+    loaderLabel);
+  $("#messages").append(loader);
+  loader.scrollIntoView({ block: "end" });
+
   let bubble = null;
   let reply = "";
-  const traces = new Map();
+  const clearLoader = () => { if (loader.isConnected) loader.remove(); };
   const handle = (event, data) => {
     if (event === "text") {
+      clearLoader();
       bubble ??= addMessage("bot", "");
       reply += data.text;
-      bubble.textContent = reply.trimStart();
+      bubble.textContent = formatBotText(reply.trimStart());
       bubble.scrollIntoView({ block: "end" });
     } else if (event === "tool_call") {
-      const summary = el("summary", { textContent: `⏳ MCP · ${data.name}` });
-      const node = el("details", { className: "trace" }, summary, el("pre", { textContent: JSON.stringify(data.args, null, 2) }));
-      traces.set(data.id, node);
-      $("#messages").append(node);
-      bubble = null;
-      reply = "";
+      loaderLabel.textContent = TOOL_STATUS_LABELS[data.name] || "Working on your request…";
+      loader.scrollIntoView({ block: "end" });
     } else if (event === "tool_result") {
-      const node = traces.get(data.id);
-      $("summary", node).textContent = `${data.ok ? "✓" : "✗"} MCP · ${data.name}: ${data.summary} (${data.ms} ms)`;
-      node.append(el("pre", { textContent: JSON.stringify(data.data, null, 2).slice(0, 4000) }));
       if (data.ok && ["add_to_cart", "view_cart"].includes(data.name)) renderCart(data.data);
     } else if (event === "preview") {
+      clearLoader();
       addPreviewButtons(data);
     } else if (event === "order") {
       refreshOrders();
       refreshCart();
     } else if (event === "error") {
+      clearLoader();
       addMessage("bot", data.message);
     }
   };
@@ -229,11 +262,13 @@ async function send(message) {
         if (event && data) handle(event, JSON.parse(data));
       }
     }
+    clearLoader();
     if ($("#speak").checked && reply && "speechSynthesis" in window) {
       speechSynthesis.cancel();
       speechSynthesis.speak(new SpeechSynthesisUtterance(reply.replaceAll("₹", "rupees ")));
     }
   } catch (error) {
+    clearLoader();
     addMessage("bot", error.message);
   }
 }
@@ -255,17 +290,47 @@ $("#chatForm").onsubmit = (e) => {
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!Recognition) $("#micBtn").hidden = true;
+let activeRecognition = null;
 $("#micBtn").onclick = () => {
+  if (activeRecognition) {
+    activeRecognition.stop();
+    return;
+  }
   const recognition = new Recognition();
   recognition.lang = "en-IN";
-  recognition.onresult = (e) => {
-    const spoken = e.results[0][0].transcript;
-    $("#speak").checked = true;
-    send(spoken);
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  activeRecognition = recognition;
+  let silenceTimer = null;
+  const stopListening = () => {
+    clearTimeout(silenceTimer);
+    if (activeRecognition === recognition) recognition.stop();
   };
-  recognition.onerror = () => addMessage("event", "I could not hear that. Check the microphone permission.");
+  $("#micBtn").classList.add("listening");
+  $("#micBtn").title = "Stop listening";
+  recognition.onresult = (e) => {
+    const transcript = Array.from(e.results)
+      .map((r) => r[0].transcript)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    $("#chatInput").value = transcript;
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(stopListening, 1600);
+  };
+  recognition.onspeechend = stopListening;
+  recognition.onerror = () => {
+    clearTimeout(silenceTimer);
+    addMessage("event", "I could not hear that. Check the microphone permission.");
+  };
+  recognition.onend = () => {
+    clearTimeout(silenceTimer);
+    activeRecognition = null;
+    $("#micBtn").classList.remove("listening");
+    $("#micBtn").title = "Voice input";
+    $("#chatInput").focus();
+  };
   recognition.start();
-  addMessage("event", "Listening…");
 };
 
 async function changeQuantity(dishId, quantity) {
@@ -289,7 +354,7 @@ function renderCart(cart) {
       ` ${i.quantity} `,
       el("button", { className: "ghost small", textContent: "+", ariaLabel: "Increase", onclick: () => changeQuantity(i.dish_id, i.quantity + 1) }))));
   box.replaceChildren(
-    el("div", { className: "rest-title", textContent: cart.restaurant.name }),
+    el("div", { className: "rest-title", textContent: formatRestaurantName(cart.restaurant.name) }),
     ...rows,
     el("div", { className: "cart-total" },
       el("strong", { textContent: `Total ₹${cart.total}` }),
@@ -309,7 +374,7 @@ async function refreshOrders() {
     return el("div", { className: "order-card" },
       el("div", { className: "order-top" },
         el("div", {},
-          el("div", { textContent: `${o.restaurant.name} · ₹${o.total}` }),
+          el("div", { textContent: `${formatRestaurantName(o.restaurant.name)} · ₹${o.total}` }),
           el("div", { className: "status", textContent: o.status.replaceAll("_", " ") })),
         ...(o.can_cancel ? [el("button", { className: "ghost small", textContent: "Cancel", onclick: async () => {
           await api(`/api/orders/${o.order_id}/cancel`, { method: "POST", body: {} }).catch((e) => addMessage("event", e.message));

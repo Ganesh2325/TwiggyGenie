@@ -93,7 +93,15 @@
       <div id="messages" aria-live="polite"></div>
       <div id="chips" class="chips"></div>
       <form id="chatForm">
-        <button type="button" id="micBtn" class="ghost icon-btn" title="Speak your order" aria-label="Speak your order">🎤</button>
+        <button type="button" id="micBtn" class="ghost icon-btn" title="Voice input" aria-label="Voice input">
+          <svg class="audio-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="10" x2="4" y2="14"></line>
+            <line x1="8" y1="6" x2="8" y2="18"></line>
+            <line x1="12" y1="3" x2="12" y2="21"></line>
+            <line x1="16" y1="6" x2="16" y2="18"></line>
+            <line x1="20" y1="10" x2="20" y2="14"></line>
+          </svg>
+        </button>
         <input id="chatInput" placeholder="Try: Spicy veg under ₹300 in 30 minutes, no peanuts" maxlength="1000" autocomplete="off" aria-label="Message Genie">
         <button type="submit" class="send-btn">Send ↵</button>
       </form>
