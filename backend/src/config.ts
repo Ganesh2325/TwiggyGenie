@@ -3,6 +3,7 @@ const env = process.env;
 export const config = {
   port: Number(env.PORT ?? 3000),
   dbPath: env.DB_PATH ?? "twiggy.db",
+  databaseUrl: env.DATABASE_URL ?? "",
   publicUrl: env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || "",
   /** Set behind a reverse proxy so rate limits use the real client address. */
   trustProxy: env.TRUST_PROXY === "true",

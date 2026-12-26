@@ -6,6 +6,8 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "soy", "egg", "shellfish"];
+const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const DIET_LABELS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
 const conversationId = crypto.randomUUID();
 let me = null;
 let signingUp = true;
@@ -22,47 +24,111 @@ async function api(path, options = {}) {
   return data;
 }
 
-async function profileForm(values) {
+async function profileForm(values, includeName = false) {
   const fields = $("#profileFields").content.cloneNode(true);
+  if (includeName) {
+    const nameLabel = el("label", { className: "span-2" }, "Name ", el("input", { name: "name", maxLength: 60, required: true }));
+    $(".profile-grid", fields).prepend(nameLabel);
+  }
   const city = $("[name=city]", fields);
   for (const c of await api("/api/cities")) city.append(el("option", { value: c, textContent: c }));
   for (const a of ALLERGENS) {
     const box = el("input", { type: "checkbox", name: "allergens", value: a, checked: values?.allergens.includes(a) });
     $("[data-allergens]", fields).append(el("label", { className: "inline" }, box, a.replace("_", " ")));
   }
-  if (values) for (const k of ["name", "address", "city", "diet", "budget", "lat", "lng"]) $(`[name=${k}]`, fields).value = values[k] ?? "";
-  const locate = $("[data-locate]", fields);
-  locate.onclick = () => navigator.geolocation?.getCurrentPosition((p) => {
-    const form = locate.closest("form");
-    form.lat.value = p.coords.latitude;
-    form.lng.value = p.coords.longitude;
-    locate.textContent = "Location saved";
-  }, () => (locate.textContent = "Location unavailable, using city centre"));
+  if (values) for (const k of ["name", "address", "city", "diet", "budget", "lat", "lng"]) {
+    const input = $(`[name=${k}]`, fields);
+    if (input) input.value = values[k] ?? "";
+  }
   return fields;
+}
+
+function sanitizeClientText(value, maxLen) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
 }
 
 function readProfile(form) {
   const data = Object.fromEntries(new FormData(form));
+  if (data.email !== undefined) data.email = sanitizeClientText(data.email, 120).toLowerCase();
+  if (data.name !== undefined) data.name = sanitizeClientText(data.name, 60);
+  if (data.address !== undefined) data.address = sanitizeClientText(data.address, 200);
   data.allergens = new FormData(form).getAll("allergens");
   data.budget = data.budget ? Number(data.budget) : null;
   return data;
 }
 
-async function showAuth() {
-  $("#app").hidden = $("#nav").hidden = true;
+function validateAuthInputs(data, isSignup) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email || "")) {
+    throw new Error("Please enter a valid email address.");
+  }
+  if (typeof data.password !== "string" || data.password.length < 8 || data.password.length > 200) {
+    throw new Error("Password must be 8 to 200 characters.");
+  }
+  if (isSignup) {
+    if (!data.name) throw new Error("Please enter your name.");
+    if (!data.address) throw new Error("Please enter your delivery address.");
+    if (data.budget !== null && (!(data.budget > 0 && data.budget <= 100000))) {
+      throw new Error("Budget must be between ₹1 and ₹100,000.");
+    }
+  }
+}
+
+function renderProfileKPIs() {
+  if (!me) return;
+  $("#kpiCity").textContent = me.city;
+  $("#kpiAddress").textContent = me.address;
+  $("#kpiDiet").textContent = DIET_LABELS[me.diet] || me.diet;
+  $("#kpiAllergens").textContent = me.allergens?.length
+    ? `Blocking: ${me.allergens.map((a) => a.replace("_", " ")).join(", ")}`
+    : "No allergen filters";
+  $("#kpiBudget").textContent = me.budget ? `₹${me.budget} / order` : "No cap set";
+  $("#profileBtn").textContent = `⚙ ${me.city} · ${DIET_LABELS[me.diet] || me.diet}`;
+}
+
+async function showAuth(notice = "") {
+  $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = true;
   $("#auth").hidden = false;
-  $("#authTitle").textContent = signingUp ? "Create your account" : "Log in";
-  $("#authSubmit").textContent = signingUp ? "Sign up" : "Log in";
-  $("#authToggle").textContent = signingUp ? "I already have an account" : "Create an account";
+  $("#auth").classList.toggle("signin-mode", !signingUp);
+  $("#authNameWrap").hidden = !signingUp;
+  $("#authName").required = signingUp;
+  $("#authTitle").textContent = signingUp ? "Create your account" : "Sign in to Twiggy Genie";
+  $("#authSubtitle").textContent = notice || (signingUp
+    ? "Fill in your profile and preferences to create an account."
+    : "Enter your email and password to access your dashboard.");
+  $("#authSubmit").textContent = signingUp ? "Sign Up" : "Sign In";
+  $("#authToggle").textContent = signingUp
+    ? "Already have an account? Sign In"
+    : "Create a new account";
+  $("#authPassword").autocomplete = signingUp ? "new-password" : "current-password";
   $("#signupFields").replaceChildren(...(signingUp ? [await profileForm()] : []));
   $("#authError").textContent = "";
 }
 
-$("#authToggle").onclick = () => { signingUp = !signingUp; showAuth(); };
+$("#authToggle").onclick = () => {
+  signingUp = !signingUp;
+  showAuth();
+};
+
 $("#authForm").onsubmit = async (e) => {
   e.preventDefault();
+  $("#authError").textContent = "";
   try {
-    await api(`/api/auth/${signingUp ? "signup" : "login"}`, { method: "POST", body: readProfile(e.target) });
+    const payload = readProfile(e.target);
+    validateAuthInputs(payload, signingUp);
+    $("#authEmail").value = payload.email;
+    if (signingUp) {
+      await api("/api/auth/signup", { method: "POST", body: payload });
+      await api("/api/auth/logout", { method: "POST", body: {} });
+      signingUp = false;
+      $("#authPassword").value = "";
+      await showAuth("Account created! Please sign in to open your dashboard.");
+      return;
+    }
+    await api("/api/auth/login", { method: "POST", body: payload });
     await start();
   } catch (error) {
     $("#authError").textContent = error.message;
@@ -73,11 +139,14 @@ async function start() {
   try {
     me = await api("/api/me");
   } catch {
+    signingUp = true;
     return showAuth();
   }
   $("#auth").hidden = true;
-  $("#app").hidden = $("#nav").hidden = false;
-  addMessage("bot", `Hi ${me.name}! Tell me what you feel like eating.`);
+  $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = false;
+  renderProfileKPIs();
+  $("#messages").replaceChildren();
+  addMessage("bot", `Welcome ${me.name}! Set up for ${DIET_LABELS[me.diet] || me.diet} in ${me.city}${me.budget ? ` (budget ₹${me.budget})` : ""}. What would you like to order?`);
   await Promise.all([refreshCart(), refreshOrders(), showSuggestions()]);
   stream?.close();
   stream = new EventSource("/api/orders/stream");
@@ -98,11 +167,11 @@ function addMessage(kind, text) {
 async function showSuggestions() {
   const { meal, picks } = await api("/api/suggestions");
   const prompts = [
-    `What's good for ${meal}?`,
+    `Recommend ${meal.replace(/^(an?|something) /, "")}`,
     ...picks.slice(0, 2).map((p) => `${p.name} from ${p.restaurant}`),
+    "Under ₹300, no peanuts",
     "My usual",
   ];
-  prompts[0] = `Recommend ${meal.replace(/^(an?|something) /, "")}`;
   $("#chips").replaceChildren(...prompts.map((p) => el("button", { className: "ghost small", textContent: p, onclick: () => send(p) })));
 }
 
@@ -118,15 +187,15 @@ async function send(message) {
       bubble.textContent = reply.trimStart();
       bubble.scrollIntoView({ block: "end" });
     } else if (event === "tool_call") {
-      const summary = el("summary", { textContent: `⏳ ${data.name}` });
+      const summary = el("summary", { textContent: `⏳ MCP · ${data.name}` });
       const node = el("details", { className: "trace" }, summary, el("pre", { textContent: JSON.stringify(data.args, null, 2) }));
       traces.set(data.id, node);
       $("#messages").append(node);
-      bubble = null; // text after a tool call starts a new bubble below the trace
+      bubble = null;
       reply = "";
     } else if (event === "tool_result") {
       const node = traces.get(data.id);
-      $("summary", node).textContent = `${data.ok ? "✓" : "✗"} ${data.name}: ${data.summary} (${data.ms} ms)`;
+      $("summary", node).textContent = `${data.ok ? "✓" : "✗"} MCP · ${data.name}: ${data.summary} (${data.ms} ms)`;
       node.append(el("pre", { textContent: JSON.stringify(data.data, null, 2).slice(0, 4000) }));
       if (data.ok && ["add_to_cart", "view_cart"].includes(data.name)) renderCart(data.data);
     } else if (event === "preview") {
@@ -171,7 +240,7 @@ async function send(message) {
 
 function addPreviewButtons(preview) {
   const bar = el("div", { className: "chips" });
-  for (const [label, text] of [[`Yes, order ₹${preview.total}`, "yes"], ["No", "no"]])
+  for (const [label, text] of [[`Confirm & Order ₹${preview.total}`, "yes"], ["Cancel", "no"]])
     bar.append(el("button", { textContent: label, className: text === "no" ? "ghost" : "", onclick: () => { bar.remove(); send(text); } }));
   setTimeout(() => { $("#messages").append(bar); bar.scrollIntoView({ block: "end" }); });
 }
@@ -188,7 +257,7 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!Recognition) $("#micBtn").hidden = true;
 $("#micBtn").onclick = () => {
   const recognition = new Recognition();
-  recognition.lang = "en-IN"; // handles Indian English and most Hinglish
+  recognition.lang = "en-IN";
   recognition.onresult = (e) => {
     const spoken = e.results[0][0].transcript;
     $("#speak").checked = true;
@@ -208,8 +277,9 @@ async function changeQuantity(dishId, quantity) {
 }
 
 function renderCart(cart) {
+  $("#kpiCart").textContent = `₹${cart.total || 0}`;
   const box = $("#cart");
-  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Empty." }));
+  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Your cart is empty. Ask Genie for a dish to begin." }));
   const rows = cart.items.map((i) => el("div", { className: "row" },
     el("div", {},
       el("div", { textContent: i.name }),
@@ -219,24 +289,34 @@ function renderCart(cart) {
       ` ${i.quantity} `,
       el("button", { className: "ghost small", textContent: "+", ariaLabel: "Increase", onclick: () => changeQuantity(i.dish_id, i.quantity + 1) }))));
   box.replaceChildren(
-    el("div", { textContent: cart.restaurant.name }),
+    el("div", { className: "rest-title", textContent: cart.restaurant.name }),
     ...rows,
-    el("p", {}, el("strong", { textContent: `Total ₹${cart.total}` }), ` · about ${cart.eta_minutes} min`),
+    el("div", { className: "cart-total" },
+      el("strong", { textContent: `Total ₹${cart.total}` }),
+      el("span", { className: "muted", textContent: `ETA ~${cart.eta_minutes} min` })),
     ...cart.warnings.map((w) => el("p", { className: "error", textContent: w })),
-    el("button", { className: "ghost", textContent: "Invite friends to add items", onclick: shareCart }));
+    el("button", { className: "ghost", textContent: "Invite friends to group order", onclick: shareCart }));
 }
 const refreshCart = async () => renderCart(await api("/api/cart"));
 
 async function refreshOrders() {
   const orders = await api("/api/orders");
-  $("#orders").replaceChildren(...(orders.length ? orders.slice(0, 4).map((o) => el("div", { className: "row" },
-    el("div", {},
-      el("div", { textContent: `${o.restaurant.name} · ₹${o.total}` }),
-      el("div", { className: "status", textContent: o.status.replaceAll("_", " ") })),
-    ...(o.can_cancel ? [el("button", { className: "ghost small", textContent: "Cancel", onclick: async () => {
-      await api(`/api/orders/${o.order_id}/cancel`, { method: "POST", body: {} }).catch((e) => addMessage("event", e.message));
-      refreshOrders();
-    } })] : []))) : [el("p", { className: "muted", textContent: "No orders yet." })]));
+  const activeCount = orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).length;
+  $("#kpiOrders").textContent = `${activeCount} active · ${orders.length} total`;
+  $("#orders").replaceChildren(...(orders.length ? orders.slice(0, 4).map((o) => {
+    const idx = ORDER_STEPS.indexOf(o.status);
+    const bar = el("div", { className: "steps" }, ...ORDER_STEPS.map((_, i) => el("div", { className: `step${i <= idx ? " done" : ""}` })));
+    return el("div", { className: "order-card" },
+      el("div", { className: "order-top" },
+        el("div", {},
+          el("div", { textContent: `${o.restaurant.name} · ₹${o.total}` }),
+          el("div", { className: "status", textContent: o.status.replaceAll("_", " ") })),
+        ...(o.can_cancel ? [el("button", { className: "ghost small", textContent: "Cancel", onclick: async () => {
+          await api(`/api/orders/${o.order_id}/cancel`, { method: "POST", body: {} }).catch((e) => addMessage("event", e.message));
+          refreshOrders();
+        } })] : [])),
+      bar);
+  }) : [el("p", { className: "muted", textContent: "No orders placed yet." })]));
 }
 
 function openDialog(...children) {
@@ -255,22 +335,14 @@ async function shareCart() {
     el("button", { textContent: "Refresh my cart", onclick: () => { refreshCart(); $("#dialog").close(); } }));
 }
 
-$("#mcpBtn").onclick = async () => {
-  const { token } = await api("/api/me/token", { method: "POST", body: {} });
-  const url = `${location.origin}/mcp`;
-  openDialog(
-    el("h2", { textContent: "Connect an AI assistant" }),
-    el("p", { textContent: "Add this MCP server to Cursor, MCP Inspector or any client with Streamable HTTP. The token is shown once." }),
-    el("pre", { className: "code", textContent: JSON.stringify({ mcpServers: { twiggy: { url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2) }));
-};
-
 $("#profileBtn").onclick = async () => {
   const error = el("p", { className: "error" });
-  const form = el("form", {}, await profileForm(me), el("button", { textContent: "Save" }), error);
+  const form = el("form", {}, await profileForm(me, true), el("button", { textContent: "Save Preferences" }), error);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
       me = await api("/api/me", { method: "PUT", body: readProfile(form) });
+      renderProfileKPIs();
       $("#dialog").close();
       refreshCart();
       showSuggestions();
@@ -278,13 +350,16 @@ $("#profileBtn").onclick = async () => {
       error.textContent = err.message;
     }
   };
-  openDialog(el("h2", { textContent: "Profile" }), form);
+  openDialog(el("h2", { textContent: "Delivery & Dietary Preferences" }), form);
 };
 
 $("#logoutBtn").onclick = async () => {
   await api("/api/auth/logout", { method: "POST", body: {} });
   stream?.close();
-  location.reload();
+  me = null;
+  $("#authForm").reset();
+  signingUp = true;
+  await showAuth();
 };
 
 start();

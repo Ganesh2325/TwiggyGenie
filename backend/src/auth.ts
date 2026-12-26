@@ -24,6 +24,29 @@ export interface ProfileInput {
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60_000;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+function sanitizeText(raw: unknown, fallback: string, maxLen: number): string {
+  const cleaned = String(raw ?? fallback)
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (cleaned || fallback).slice(0, maxLen);
+}
+
+function validateEmail(raw: unknown): string {
+  const mail = String(raw ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || mail.length > 120) {
+    throw new AppError("INVALID_EMAIL", "enter a valid email");
+  }
+  return mail;
+}
+
+function validatePassword(raw: unknown): string {
+  if (typeof raw !== "string" || raw.length < 8 || raw.length > 200) {
+    throw new AppError("WEAK_PASSWORD", "password must be 8 to 200 characters");
+  }
+  return raw;
+}
+
 export function cities(db: DB): { city: string; lat: number; lng: number }[] {
   return db.prepare("SELECT city, AVG(lat) AS lat, AVG(lng) AS lng FROM restaurants GROUP BY city ORDER BY city").all() as any;
 }
@@ -52,11 +75,11 @@ function parseProfile(db: DB, input: ProfileInput, current?: User): Omit<User, "
   if (!(Math.abs(lat - city!.lat) < 0.6 && Math.abs(lng - city!.lng) < 0.6)) fail(`the location must be inside ${city!.city}`);
 
   return {
-    name: String(input.name ?? current?.name ?? "Guest").slice(0, 60),
+    name: sanitizeText(input.name, current?.name ?? "Guest", 60),
     diet,
     allergens: normalizeAllergens(allergens as string[]),
     budget: budget === null ? null : Math.round(budget),
-    address: String(input.address ?? current?.address ?? "City centre").slice(0, 200),
+    address: sanitizeText(input.address, current?.address ?? "City centre", 200),
     city: city!.city,
     lat,
     lng,
@@ -85,20 +108,20 @@ export function revokeToken(db: DB, token: string): void {
 }
 
 export function signup(db: DB, email: unknown, password: unknown, profile: ProfileInput): string {
-  const mail = String(email ?? "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || mail.length > 120) throw new AppError("INVALID_EMAIL", "enter a valid email");
-  if (typeof password !== "string" || password.length < 8 || password.length > 200)
-    throw new AppError("WEAK_PASSWORD", "password must be 8 to 200 characters");
+  const mail = validateEmail(email);
+  const pass = validatePassword(password);
   if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(mail)) throw new AppError("EMAIL_TAKEN", "email already registered", 409);
-  return issueToken(db, insertUser(db, parseProfile(db, profile), mail, hashPassword(password)));
+  return issueToken(db, insertUser(db, parseProfile(db, profile), mail, hashPassword(pass)));
 }
 
 export function login(db: DB, email: unknown, password: unknown): string {
-  const row = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(String(email ?? "").trim().toLowerCase()) as any;
+  const mail = validateEmail(email);
+  const pass = validatePassword(password);
+  const row = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(mail) as any;
   // Hash even for unknown emails so response time does not reveal which emails exist.
   const stored: string = row?.password_hash ?? hashPassword("unused");
   const [salt, hash] = stored.split(":");
-  const attempt = scryptSync(String(password ?? "").slice(0, 200), salt, 64);
+  const attempt = scryptSync(pass, salt, 64);
   if (!row || !timingSafeEqual(attempt, Buffer.from(hash, "hex"))) throw new AppError("BAD_CREDENTIALS", "wrong email or password", 401);
   return issueToken(db, row.id);
 }

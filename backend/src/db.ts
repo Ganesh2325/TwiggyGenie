@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -34,6 +35,10 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
 CREATE TABLE IF NOT EXISTS group_links (
   code TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_logs (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), conversation_id TEXT NOT NULL,
+  message TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_logs_by_time ON chat_logs(created_at DESC);
 `;
 
 export type DB = InstanceType<typeof DatabaseSync>;
@@ -71,4 +76,21 @@ function seed(db: DB): void {
     for (const x of readDataset("dishes"))
       d.run(x.id, x.restaurant_id, x.name, x.veg_type, Number(x.jain_friendly), x.spice_level, JSON.stringify(x.allergens), x.price, x.prep_minutes, x.rating);
   });
+}
+
+export function logChatInput(db: DB, userId: string, conversationId: string, message: string): void {
+  db.prepare("INSERT INTO chat_logs (id, user_id, conversation_id, message, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(randomUUID(), userId, conversationId, message, Date.now());
+}
+
+export function listChatLogs(db: DB, limit = 100): Array<{
+  id: string; user_id: string; conversation_id: string; message: string; created_at: number; city: string | null; diet: string | null;
+}> {
+  return db.prepare(`
+    SELECT c.id, c.user_id, c.conversation_id, c.message, c.created_at, u.city, u.diet
+    FROM chat_logs c
+    LEFT JOIN users u ON u.id = c.user_id
+    ORDER BY c.created_at DESC
+    LIMIT ?
+  `).all(Math.min(Math.max(1, limit), 500)) as any;
 }

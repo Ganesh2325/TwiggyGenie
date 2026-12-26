@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Order food from any AI assistant over MCP: commerce API, MCP server and the Genie web agent.",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env backend/src/server.ts",
     "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch backend/src/server.ts",
@@ -12,5 +14,9 @@
     "eval": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env backend/evals/run.ts",
     "check:llm": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env backend/scripts/check-llm.ts",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1"
   }
 }

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import type { DB } from "../db.ts";
+import { listChatLogs, logChatInput, type DB } from "../db.ts";
 import { cities, createEvalUser, login, revokeToken, signup, issueToken, updateProfile, userForToken, type User } from "../auth.ts";
 import { config, llmConfigured } from "../config.ts";
 import { AppError } from "../errors.ts";
@@ -80,6 +80,7 @@ export function createApp(db: DB) {
 
     if (route === "GET /api/health") return send(res, 200, { ok: true, llm: llmConfigured() ? config.llm.model : null });
     if (route === "GET /api/cities") return send(res, 200, cities(db).map((c) => c.city));
+    if (route === "GET /api/chat/logs") return send(res, 200, listChatLogs(db, Number(url.searchParams.get("limit") ?? 100)));
     if (route === "POST /api/auth/signup") {
       rateLimit(req, "auth", 20);
       const b = await body();
@@ -164,9 +165,11 @@ export function createApp(db: DB) {
       const b = await body();
       const message = String(b.message ?? "").trim().slice(0, 1000);
       if (!message) throw new AppError("EMPTY_MESSAGE", "type a message");
+      const conversationId = String(b.conversation_id ?? "default").slice(0, 64);
+      logChatInput(db, user.id, conversationId, message);
       const emit = openEventStream(res);
       try {
-        await genie.chat({ userId: user.id, conversationId: String(b.conversation_id ?? "default").slice(0, 64),
+        await genie.chat({ userId: user.id, conversationId,
           message, token, mcpUrl: `${selfUrl}/mcp`, emit });
       } catch (error) {
         console.error("chat failed", error);
