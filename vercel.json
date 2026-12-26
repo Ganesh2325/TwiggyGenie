@@ -1,0 +1,8 @@
+{
+  "outputDirectory": "frontend",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://twiggy-genie-we9d.onrender.com/api/:path*" },
+    { "source": "/g/:path*", "destination": "https://twiggy-genie-we9d.onrender.com/g/:path*" },
+    { "source": "/mcp", "destination": "https://twiggy-genie-we9d.onrender.com/mcp" }
+  ]
+}
