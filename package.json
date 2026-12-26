@@ -1,0 +1,15 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Order food from any AI assistant over MCP: commerce API, MCP server and the Genie web agent.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "eval": "node --disable-warning=ExperimentalWarning evals/run.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
