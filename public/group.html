@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy group order</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header><h1>Twiggy <span>Group order</span></h1></header>
+  <section class="panel narrow">
+    <form id="you">
+      <label>Your name <input name="name" maxlength="30" required></label>
+      <label>Your diet
+        <select name="diet">
+          <option value="nonveg">No restriction</option><option value="veg">Vegetarian</option>
+          <option value="jain">Jain</option><option value="eggetarian">Eggetarian</option>
+        </select>
+      </label>
+      <label>Your allergies (comma separated) <input name="allergens" maxlength="100" placeholder="peanut, dairy"></label>
+      <button type="submit">Show the menu</button>
+    </form>
+    <p class="error" id="error" role="alert"></p>
+    <div id="menu"></div>
+  </section>
+  <script src="/group.js" type="module"></script>
+</body>
+</html>

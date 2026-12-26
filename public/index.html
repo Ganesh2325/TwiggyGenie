@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header>
+    <h1>Twiggy <span>Genie</span></h1>
+    <nav id="nav" hidden>
+      <button id="profileBtn" class="ghost">Profile</button>
+      <button id="mcpBtn" class="ghost">Connect an AI assistant</button>
+      <button id="logoutBtn" class="ghost">Log out</button>
+    </nav>
+  </header>
+
+  <section id="auth" class="panel narrow" hidden>
+    <h2 id="authTitle">Create your account</h2>
+    <form id="authForm">
+      <label>Email <input name="email" type="email" required autocomplete="email"></label>
+      <label>Password <input name="password" type="password" required minlength="8" autocomplete="current-password"></label>
+      <div id="signupFields"></div>
+      <button type="submit" id="authSubmit">Sign up</button>
+      <button type="button" class="ghost" id="authToggle">I already have an account</button>
+      <p class="error" id="authError" role="alert"></p>
+    </form>
+  </section>
+
+  <template id="profileFields">
+    <label>Name <input name="name" maxlength="60" required></label>
+    <label>Delivery address <input name="address" maxlength="200" required></label>
+    <label>City <select name="city"></select></label>
+    <label>Diet
+      <select name="diet">
+        <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option>
+      </select>
+    </label>
+    <fieldset><legend>Allergies</legend><div class="chips" data-allergens></div></fieldset>
+    <label>Default budget per order (₹) <input name="budget" type="number" min="1" max="100000"></label>
+    <button type="button" class="ghost" data-locate>Use my current location</button>
+    <input type="hidden" name="lat"><input type="hidden" name="lng">
+  </template>
+
+  <main id="app" hidden>
+    <section class="panel chat">
+      <div id="messages" aria-live="polite"></div>
+      <div id="chips" class="chips"></div>
+      <form id="chatForm">
+        <button type="button" id="micBtn" class="ghost" title="Speak your order" aria-label="Speak your order">🎤</button>
+        <input id="chatInput" placeholder="Spicy veg under ₹300 in 30 minutes, no peanuts" maxlength="1000" autocomplete="off" aria-label="Message Genie">
+        <button type="submit">Send</button>
+      </form>
+      <label class="inline"><input type="checkbox" id="speak"> Read replies aloud</label>
+    </section>
+    <aside>
+      <section class="panel"><h2>Cart</h2><div id="cart"></div></section>
+      <section class="panel"><h2>Orders</h2><div id="orders"></div></section>
+    </aside>
+  </main>
+
+  <dialog id="dialog"><div id="dialogBody"></div><button class="ghost" id="dialogClose">Close</button></dialog>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
