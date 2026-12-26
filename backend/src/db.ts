@@ -39,6 +39,14 @@ CREATE TABLE IF NOT EXISTS chat_logs (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), conversation_id TEXT NOT NULL,
   message TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_logs_by_time ON chat_logs(created_at DESC);
+CREATE TABLE IF NOT EXISTS chats (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chats_by_user ON chats(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_messages_by_chat ON chat_messages(chat_id, created_at ASC);
 `;
 
 export type DB = InstanceType<typeof DatabaseSync>;
@@ -93,4 +101,76 @@ export function listChatLogs(db: DB, limit = 100): Array<{
     ORDER BY c.created_at DESC
     LIMIT ?
   `).all(Math.min(Math.max(1, limit), 500)) as any;
+}
+
+export interface ChatRecord {
+  id: string; user_id: string; title: string; created_at: number; updated_at: number;
+}
+
+export interface ChatMessageRecord {
+  id: string; chat_id: string; user_id: string; role: string; content: string; created_at: number;
+}
+
+export function listChats(db: DB, userId: string): ChatRecord[] {
+  return db.prepare("SELECT * FROM chats WHERE user_id = ? ORDER BY updated_at DESC").all(userId) as any;
+}
+
+export function createChat(db: DB, userId: string, title = "New chat", id = randomUUID()): ChatRecord {
+  const now = Date.now();
+  const cleanTitle = String(title).trim().slice(0, 80) || "New chat";
+  db.prepare("INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+    .run(id, userId, cleanTitle, now, now);
+  return { id, user_id: userId, title: cleanTitle, created_at: now, updated_at: now };
+}
+
+export function ensureChat(db: DB, userId: string, chatId: string, firstMessage: string): void {
+  const existing = db.prepare("SELECT id, title FROM chats WHERE id = ?").get(chatId) as any;
+  const snippet = firstMessage.replace(/\s+/g, " ").trim().slice(0, 42) || "New chat";
+  const now = Date.now();
+  if (!existing) {
+    db.prepare("INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .run(chatId, userId, snippet, now, now);
+  } else if (existing.title === "New chat") {
+    db.prepare("UPDATE chats SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+      .run(snippet, now, chatId, userId);
+  } else {
+    db.prepare("UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?").run(now, chatId, userId);
+  }
+}
+
+export function renameChat(db: DB, userId: string, chatId: string, title: string): ChatRecord | null {
+  const cleanTitle = String(title).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 80);
+  if (!cleanTitle) return null;
+  db.prepare("UPDATE chats SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .run(cleanTitle, Date.now(), chatId, userId);
+  return (db.prepare("SELECT * FROM chats WHERE id = ? AND user_id = ?").get(chatId, userId) as any) ?? null;
+}
+
+export function deleteChat(db: DB, userId: string, chatId: string): void {
+  db.prepare("DELETE FROM chat_messages WHERE chat_id = ? AND user_id = ?").run(chatId, userId);
+  db.prepare("DELETE FROM chats WHERE id = ? AND user_id = ?").run(chatId, userId);
+}
+
+export function listChatMessages(db: DB, userId: string, chatId: string): ChatMessageRecord[] {
+  return db.prepare("SELECT * FROM chat_messages WHERE chat_id = ? AND user_id = ? ORDER BY created_at ASC")
+    .all(chatId, userId) as any;
+}
+
+export function addChatMessage(db: DB, userId: string, chatId: string, role: "user" | "bot", content: string, id = randomUUID()): ChatMessageRecord {
+  const now = Date.now();
+  db.prepare("INSERT INTO chat_messages (id, chat_id, user_id, role, content, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(id, chatId, userId, role, content, now);
+  return { id, chat_id: chatId, user_id: userId, role, content, created_at: now };
+}
+
+export function editChatMessage(db: DB, userId: string, chatId: string, msgId: string, content: string): boolean {
+  const target = db.prepare("SELECT created_at FROM chat_messages WHERE id = ? AND chat_id = ? AND user_id = ? AND role = 'user'")
+    .get(msgId, chatId, userId) as { created_at: number } | undefined;
+  if (!target) return false;
+  const clean = String(content).trim().slice(0, 1000);
+  if (!clean) return false;
+  // Remove this message and any replies after it so the edited prompt can be re-run cleanly
+  db.prepare("DELETE FROM chat_messages WHERE chat_id = ? AND user_id = ? AND created_at >= ?")
+    .run(chatId, userId, target.created_at);
+  return true;
 }

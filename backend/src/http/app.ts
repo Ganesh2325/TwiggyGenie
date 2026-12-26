@@ -1,6 +1,9 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { listChatLogs, logChatInput, type DB } from "../db.ts";
+import {
+  addChatMessage, createChat, deleteChat, editChatMessage, ensureChat,
+  listChatLogs, listChatMessages, listChats, logChatInput, renameChat, type DB,
+} from "../db.ts";
 import { cities, createEvalUser, login, revokeToken, signup, issueToken, updateProfile, userForToken, type User } from "../auth.ts";
 import { config, llmConfigured } from "../config.ts";
 import { AppError } from "../errors.ts";
@@ -160,17 +163,59 @@ export function createApp(db: DB) {
       const code = createGroupLink(db, user);
       return send(res, 200, { code, url: `${config.publicUrl || ""}/g/${code}` });
     }
+    if (route === "GET /api/chats") return send(res, 200, listChats(db, user.id));
+    if (route === "POST /api/chats") {
+      const b = await body();
+      return send(res, 201, createChat(db, user.id, typeof b.title === "string" ? b.title : "New chat"));
+    }
+    const chatMsgMatch = /^\/api\/chats\/([\w-]+)\/messages(?:\/([\w-]+))?$/.exec(pathname);
+    if (chatMsgMatch) {
+      const [, chatId, msgId] = chatMsgMatch;
+      if (req.method === "GET" && !msgId) return send(res, 200, listChatMessages(db, user.id, chatId));
+      if (req.method === "PATCH" && msgId) {
+        const b = await body();
+        const ok = editChatMessage(db, user.id, chatId, msgId, String(b.content ?? ""));
+        if (!ok) throw new AppError("NOT_FOUND", "message not found or invalid", 404);
+        return send(res, 200, { ok: true });
+      }
+    }
+    const chatMatch = /^\/api\/chats\/([\w-]+)$/.exec(pathname);
+    if (chatMatch) {
+      const chatId = chatMatch[1];
+      if (req.method === "PATCH") {
+        const b = await body();
+        const updated = renameChat(db, user.id, chatId, String(b.title ?? ""));
+        if (!updated) throw new AppError("INVALID_TITLE", "enter a valid chat title");
+        return send(res, 200, updated);
+      }
+      if (req.method === "DELETE") {
+        deleteChat(db, user.id, chatId);
+        return send(res, 200, { ok: true });
+      }
+    }
+
     if (route === "POST /api/chat") {
       rateLimit(req, `chat:${user.id}`, 60);
       const b = await body();
       const message = String(b.message ?? "").trim().slice(0, 1000);
       if (!message) throw new AppError("EMPTY_MESSAGE", "type a message");
       const conversationId = String(b.conversation_id ?? "default").slice(0, 64);
+      ensureChat(db, user.id, conversationId, message);
+      const userMsg = addChatMessage(db, user.id, conversationId, "user", message);
       logChatInput(db, user.id, conversationId, message);
       const emit = openEventStream(res);
+      emit("user_msg", { id: userMsg.id });
+      let botReply = "";
+      const trackedEmit = (event: string, data: any) => {
+        if (event === "text" && typeof data?.text === "string") botReply += data.text;
+        emit(event, data);
+      };
       try {
         await genie.chat({ userId: user.id, conversationId,
-          message, token, mcpUrl: `${selfUrl}/mcp`, emit });
+          message, token, mcpUrl: `${selfUrl}/mcp`, emit: trackedEmit });
+        if (botReply.trim()) {
+          addChatMessage(db, user.id, conversationId, "bot", botReply.trimStart());
+        }
       } catch (error) {
         console.error("chat failed", error);
         emit("error", { message: "Genie hit a problem. Please try again." });

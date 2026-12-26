@@ -8,6 +8,8 @@ services:
     envVars:
       - key: TRUST_PROXY
         value: "true"
+      - key: DATABASE_URL
+        sync: false
       - key: LLM_BASE_URL
         sync: false
       - key: LLM_API_KEY

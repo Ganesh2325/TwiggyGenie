@@ -8,7 +8,8 @@ const el = (tag, props = {}, ...children) => {
 const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "soy", "egg", "shellfish"];
 const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const DIET_LABELS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
-const conversationId = crypto.randomUUID();
+let conversationId = null;
+let chats = [];
 let me = null;
 let signingUp = true;
 let stream = null;
@@ -145,9 +146,7 @@ async function start() {
   $("#auth").hidden = true;
   $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = false;
   renderProfileKPIs();
-  $("#messages").replaceChildren();
-  addMessage("bot", `Welcome ${me.name}! Set up for ${DIET_LABELS[me.diet] || me.diet} in ${me.city}${me.budget ? ` (budget ₹${me.budget})` : ""}. What would you like to order?`);
-  await Promise.all([refreshCart(), refreshOrders(), showSuggestions()]);
+  await Promise.all([loadChats(), refreshCart(), refreshOrders(), showSuggestions()]);
   stream?.close();
   stream = new EventSource("/api/orders/stream");
   stream.addEventListener("status", (e) => {
@@ -172,13 +171,140 @@ function formatBotText(text) {
   );
 }
 
-function addMessage(kind, text) {
+function addMessage(kind, text, msgId = null) {
   const display = kind === "bot" ? formatBotText(text) : text;
   const node = el("div", { className: `msg ${kind}`, textContent: display });
+  if (kind === "user") {
+    const editBtn = el("button", {
+      type: "button",
+      className: "msg-edit-btn",
+      textContent: "✎",
+      title: "Edit message",
+      onclick: () => startEditMessage(wrap, node, text),
+    });
+    const wrap = el("div", { className: "msg-wrap user" }, editBtn, node);
+    if (msgId) wrap.dataset.msgId = msgId;
+    $("#messages").append(wrap);
+    wrap.scrollIntoView({ block: "end" });
+    return wrap;
+  }
   $("#messages").append(node);
   node.scrollIntoView({ block: "end" });
   return node;
 }
+
+function startEditMessage(wrap, bubble, currentText) {
+  const msgId = wrap.dataset.msgId;
+  if (!msgId || !conversationId) return;
+  const input = el("input", { value: currentText, maxLength: 1000 });
+  const form = el("form", { className: "msg-edit-form" },
+    input,
+    el("div", { className: "msg-edit-actions" },
+      el("button", { type: "button", className: "ghost small", textContent: "Cancel", onclick: () => form.replaceWith(wrap) }),
+      el("button", { type: "submit", className: "small", textContent: "Save & Resend" })));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const updated = input.value.trim();
+    if (!updated) return;
+    await api(`/api/chats/${conversationId}/messages/${msgId}`, { method: "PATCH", body: { content: updated } });
+    // Remove this message and all subsequent messages from the chat view, then resend
+    while (form.nextSibling) form.nextSibling.remove();
+    form.remove();
+    await send(updated);
+  };
+  wrap.replaceWith(form);
+  input.focus();
+}
+
+function renderChatList() {
+  $("#chatList").replaceChildren(...chats.map((c) => {
+    const item = el("div", {
+      className: `chat-item${c.id === conversationId ? " active" : ""}`,
+      onclick: () => openChat(c.id),
+    },
+    el("span", { className: "chat-item-title", textContent: c.title }),
+    el("div", { className: "chat-item-actions" },
+      el("button", {
+        type: "button",
+        className: "chat-act",
+        textContent: "✎",
+        title: "Rename chat",
+        onclick: (e) => { e.stopPropagation(); renameChatDialog(c); },
+      }),
+      el("button", {
+        type: "button",
+        className: "chat-act del",
+        textContent: "🗑",
+        title: "Delete chat",
+        onclick: (e) => { e.stopPropagation(); deleteChatItem(c); },
+      })));
+    return item;
+  }));
+}
+
+async function loadChats(preserveId = false) {
+  chats = await api("/api/chats");
+  if (!chats.length) {
+    chats = [await api("/api/chats", { method: "POST", body: { title: "New chat" } })];
+  }
+  if (!preserveId || !chats.some((c) => c.id === conversationId)) {
+    await openChat(chats[0].id);
+  } else {
+    renderChatList();
+  }
+}
+
+async function openChat(chatId) {
+  conversationId = chatId;
+  renderChatList();
+  const msgs = await api(`/api/chats/${chatId}/messages`);
+  $("#messages").replaceChildren();
+  if (!msgs.length) {
+    addMessage("bot", `Welcome ${me.name}! Set up for ${DIET_LABELS[me.diet] || me.diet} in ${me.city}${me.budget ? ` (budget ₹${me.budget})` : ""}. What would you like to order?`);
+  } else {
+    for (const m of msgs) addMessage(m.role === "user" ? "user" : "bot", m.content, m.id);
+  }
+}
+
+async function createNewChat() {
+  const created = await api("/api/chats", { method: "POST", body: { title: "New chat" } });
+  chats.unshift(created);
+  await openChat(created.id);
+}
+
+function renameChatDialog(chat) {
+  const input = el("input", { value: chat.title, maxLength: 80, required: true });
+  const error = el("p", { className: "error" });
+  const form = el("form", {}, el("label", {}, "Chat title ", input), el("button", { textContent: "Save" }), error);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const updated = await api(`/api/chats/${chat.id}`, { method: "PATCH", body: { title: input.value.trim() } });
+      chat.title = updated.title;
+      renderChatList();
+      $("#dialog").close();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  };
+  openDialog(el("h2", { textContent: "Rename chat" }), form);
+  input.select();
+}
+
+async function deleteChatItem(chat) {
+  await api(`/api/chats/${chat.id}`, { method: "DELETE" });
+  chats = chats.filter((c) => c.id !== chat.id);
+  if (!chats.length) {
+    chats = [await api("/api/chats", { method: "POST", body: { title: "New chat" } })];
+  }
+  if (conversationId === chat.id) {
+    await openChat(chats[0].id);
+  } else {
+    renderChatList();
+  }
+}
+
+$("#newChatBtn").onclick = () => createNewChat();
 
 async function showSuggestions() {
   const { meal, picks } = await api("/api/suggestions");
@@ -206,7 +332,7 @@ const TOOL_STATUS_LABELS = {
 };
 
 async function send(message) {
-  addMessage("user", message);
+  const userWrap = addMessage("user", message);
   const loaderLabel = el("span", { textContent: "Thinking…" });
   const loader = el("div", { className: "msg bot loading" },
     el("div", { className: "typing-dots" }, el("span"), el("span"), el("span")),
@@ -218,7 +344,9 @@ async function send(message) {
   let reply = "";
   const clearLoader = () => { if (loader.isConnected) loader.remove(); };
   const handle = (event, data) => {
-    if (event === "text") {
+    if (event === "user_msg" && data?.id) {
+      userWrap.dataset.msgId = data.id;
+    } else if (event === "text") {
       clearLoader();
       bubble ??= addMessage("bot", "");
       reply += data.text;
@@ -238,6 +366,8 @@ async function send(message) {
     } else if (event === "error") {
       clearLoader();
       addMessage("bot", data.message);
+    } else if (event === "done") {
+      loadChats(true);
     }
   };
 

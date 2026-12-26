@@ -1,7 +1,7 @@
-# No install step: the app has no runtime dependencies.
 FROM node:24-slim
 WORKDIR /app
-COPY package.json ./
+COPY package*.json ./
+RUN npm ci --omit=dev
 COPY backend/src ./backend/src
 COPY backend/data ./backend/data
 COPY frontend ./frontend

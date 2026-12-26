@@ -4,12 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twiggy Genie — Autonomous MCP Food Commerce</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff8a3d'/%3E%3Cstop offset='100%25' stop-color='%23e8410c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4C18.7 4 8 14.5 8 27.6 8 43.4 27.2 57.6 30.8 60.1a2.1 2.1 0 0 0 2.4 0C36.8 57.6 56 43.4 56 27.6 56 14.5 45.3 4 32 4Z' fill='url(%23g)'/%3E%3Cpath d='M20 34h24a12 12 0 0 0-24 0Z' fill='%23fff'/%3E%3Crect x='17' y='35.5' width='30' height='3' rx='1.5' fill='%23fff'/%3E%3Cpath d='M32 11l1.8 4.2L38 17l-4.2 1.8L32 23l-1.8-4.2L26 17l4.2-1.8Z' fill='%23fff3c4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">✦</div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="42" height="42" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="tgGrad" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ff9248"/>
+              <stop offset="55%" stop-color="#ff5a1f"/>
+              <stop offset="100%" stop-color="#d9380a"/>
+            </linearGradient>
+            <linearGradient id="tgShine" x1="18" y1="8" x2="38" y2="30" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <!-- Swiggy-inspired delivery pin silhouette -->
+          <path d="M32 4C18.75 4 8 14.55 8 27.6c0 15.8 19.15 29.95 22.78 32.45a2.15 2.15 0 0 0 2.44 0C36.85 57.55 56 43.4 56 27.6 56 14.55 45.25 4 32 4Z" fill="url(#tgGrad)"/>
+          <path d="M32 6C20 6 10.5 15.4 10.5 27.2c0 6.5 3.6 13.4 8.5 19.4C15.8 39 14 31.8 14 26.5 14 15.8 22.2 8 32 8c6.2 0 11.7 3 15 7.7C43.7 9.8 38.2 6 32 6Z" fill="url(#tgShine)"/>
+          <!-- Genie 4-point AI spark -->
+          <path d="M32 11.5l1.75 4.25L38 17.5l-4.25 1.75L32 23.5l-1.75-4.25L26 17.5l4.25-1.75L32 11.5Z" fill="#FFF3C4"/>
+          <circle cx="42" cy="14" r="1.6" fill="#FFE082"/>
+          <!-- Food cloche & serving tray -->
+          <path d="M20 34.5h24c0-6.63-5.37-11.5-12-11.5s-12 4.87-12 11.5Z" fill="#FFFFFF"/>
+          <path d="M24.5 32.5c1.1-3.4 4.1-5.6 7.5-5.6" stroke="#FF5A1F" stroke-width="2" stroke-linecap="round" stroke-opacity="0.45"/>
+          <rect x="17" y="36.5" width="30" height="3.2" rx="1.6" fill="#FFFFFF"/>
+          <!-- Subtle smile / bowl curve underneath -->
+          <path d="M25 43c2.1 1.6 4.5 2.4 7 2.4s4.9-.8 7-2.4" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.9"/>
+        </svg>
+      </div>
       <div>
         <h1>Twiggy <span>Genie</span></h1>
         <p class="subtitle">AI Food Ordering &amp; Delivery Assistant</p>
@@ -79,6 +106,14 @@
   </section>
 
   <main id="app" hidden>
+    <aside class="panel chats-sidebar">
+      <div class="panel-head compact">
+        <h2>Chats</h2>
+        <button id="newChatBtn" class="small" type="button">+ New</button>
+      </div>
+      <div id="chatList" class="chat-list"></div>
+    </aside>
+
     <section class="panel chat">
       <div class="panel-head">
         <div>

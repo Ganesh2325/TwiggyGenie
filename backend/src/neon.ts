@@ -46,6 +46,16 @@ CREATE TABLE IF NOT EXISTS chat_logs (
   message TEXT NOT NULL, created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_logs_by_time ON chat_logs(created_at DESC);
+CREATE TABLE IF NOT EXISTS chats (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL,
+  created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chats_by_user ON chats(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL, content TEXT NOT NULL, created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_messages_by_chat ON chat_messages(chat_id, created_at ASC);
 `;
 
 const SYNC_TABLES = [
@@ -57,6 +67,8 @@ const SYNC_TABLES = [
   "orders",
   "group_links",
   "chat_logs",
+  "chats",
+  "chat_messages",
 ] as const;
 
 function toPgSql(sql: string): string {
