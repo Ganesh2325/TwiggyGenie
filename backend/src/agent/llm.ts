@@ -14,17 +14,31 @@ Reply in the user's language (English or Hinglish), briefly.`;
 /** The app previews and places orders in code, so the model is not given those tools. */
 const WITHHELD = new Set(["place_order", "preview_order"]);
 
-async function complete(messages: any[], tools: any[], say: (t: string) => void, usage: Usage) {
-  const res = await fetch(`${config.llm.baseUrl}/chat/completions`, {
+/** Free tiers allow only a few requests per minute, so a 429 is retried after the delay the provider asks for. */
+export async function requestCompletion(body: unknown, usage: Usage): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${config.llm.baseUrl}/chat/completions`, {
     method: "POST",
     headers: { authorization: `Bearer ${config.llm.apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: config.llm.model, messages, tools, temperature: 0.1, max_tokens: 700,
-      stream: true, stream_options: { include_usage: true },
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!res.ok || !res.body) throw new Error(`LLM request failed with HTTP ${res.status}`);
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (res.ok) return res;
+    const detail = (await res.text()).slice(0, 400);
+    const wait = (Number(res.headers.get("retry-after")) || 2 ** attempt * 2) * 1000;
+    if (res.status !== 429 || attempt >= 4 || usage.waitMs + wait > config.llm.maxWaitMs)
+      throw new Error(`LLM request failed with HTTP ${res.status}: ${detail}`);
+    usage.waitMs += wait;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+async function complete(messages: any[], tools: any[], say: (t: string) => void, usage: Usage) {
+  const res = await requestCompletion({
+    model: config.llm.model, messages, tools, temperature: 0.1, max_tokens: 700,
+    stream: true, stream_options: { include_usage: true },
+  }, usage);
+  if (!res.body) throw new Error("LLM returned an empty response");
 
   let content = "";
   const calls: { id: string; type: "function"; function: { name: string; arguments: string }; extra_content?: unknown }[] = [];
@@ -60,10 +74,14 @@ async function complete(messages: any[], tools: any[], say: (t: string) => void,
   return { content, toolCalls: calls.filter(Boolean) };
 }
 
-export async function planWithLlm(turn: Turn, usage: Usage): Promise<void> {
-  const tools = (await turn.client.listTools())
+export function modelTools(tools: { name: string; description: string; inputSchema: unknown }[]) {
+  return tools
     .filter((t) => !WITHHELD.has(t.name))
     .map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+}
+
+export async function planWithLlm(turn: Turn, usage: Usage): Promise<void> {
+  const tools = modelTools(await turn.client.listTools());
   const { session } = turn;
   const messages: any[] = [
     { role: "system", content: `${SYSTEM}\nLimits stated in this conversation (already enforced): ${JSON.stringify(session.stated)}` +
@@ -89,7 +107,9 @@ export async function planWithLlm(turn: Turn, usage: Usage): Promise<void> {
       } catch (error: any) {
         result = { error: "BAD_CALL", message: error.message };
       }
-      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, 12_000) });
+      messages.push({ role: "tool", tool_call_id: call.id, content:
+        // The model never needs the user's address, so it is not sent to the provider.
+        JSON.stringify(result, (key, value) => (key === "delivery_address" ? undefined : value)).slice(0, 12_000) });
     }
   }
   turn.say("I couldn't finish that in a few steps. Could you narrow it down?");

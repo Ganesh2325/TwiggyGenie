@@ -13,6 +13,7 @@ import { createApp } from "../src/http/app.ts";
 const useLlm = process.argv.includes("--llm");
 if (useLlm && !llmConfigured()) throw new Error("--llm needs LLM_BASE_URL, LLM_API_KEY and LLM_MODEL");
 if (!useLlm) config.llm.apiKey = "";
+config.llm.maxWaitMs = Math.max(config.llm.maxWaitMs, 90_000); // ride out free-tier rate limits
 const only = Number(process.argv.find((a: string) => a.startsWith("--id="))?.slice(5) ?? 0);
 
 const load = (f: string) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), "utf8"));
@@ -148,7 +149,7 @@ async function run(intent: any) {
     id: intent.id, text: intent.text, city: intent.profile.city, feasible: canDo, turns: turns.length, orders: placed.length,
     success: !failures.length && !violations.length, failures, violations,
     tool_calls: sum("tool_calls"), latency_ms: sum("latency_ms"), cost_usd: sum("cost_usd"),
-    input_tokens: sum("inputTokens"), output_tokens: sum("outputTokens"), planner: first.metrics.planner,
+    input_tokens: sum("inputTokens"), output_tokens: sum("outputTokens"), wait_ms: sum("waitMs"), planner: first.metrics.planner,
   };
 }
 
@@ -171,6 +172,7 @@ const report = [
   `| Intents with no exact match in the city (correct outcome: say so) | ${total((r) => +(!r.feasible && !/make it two|something nice/.test(r.text)))} |`,
   `| Average tool calls per intent | ${(total((r) => r.tool_calls) / n).toFixed(1)} |`,
   `| Latency per intent, all turns (p50 / p95) | ${pct(0.5)} ms / ${pct(0.95)} ms |`,
+  `| Time spent waiting on rate limits (included in latency) | ${Math.round(total((r) => r.wait_ms) / 1000)} s |`,
   `| LLM tokens (in / out) | ${total((r) => r.input_tokens)} / ${total((r) => r.output_tokens)} |`,
   `| Total LLM cost | $${total((r) => r.cost_usd).toFixed(4)} |`,
   `| Turns that fell back to rules | ${total((r) => +r.planner.includes("unavailable"))} |`,

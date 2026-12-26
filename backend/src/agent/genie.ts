@@ -46,7 +46,7 @@ export class Genie {
     const started = Date.now();
     const session = this.session(key);
     const client = new McpClient(mcpUrl, token);
-    const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+    const usage: Usage = { inputTokens: 0, outputTokens: 0, waitMs: 0 };
     let toolCalls = 0;
     let reply = "";
     let cartTouched = false;
