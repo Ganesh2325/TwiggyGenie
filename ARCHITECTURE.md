@@ -1,11 +1,11 @@
 # Architecture
 
 ```
- Claude / Cursor / Inspector          Browser (chat, cart, voice)
+ Claude / Cursor / Inspector          Browser (Vercel / Render)
             │  bearer token                  │  session cookie
             │                                ▼
-            │                        /api/chat  Genie ──► LLM (optional)
-            │                                │            or rule planner
+            │                        /api/chat  Genie ──► Gemini 3.5 Flash-Lite
+            │                                │            or deterministic planner
             ▼            JSON-RPC over HTTP  │
           /mcp  ◄────────────────────────────┘
             │
@@ -13,23 +13,36 @@
    Commerce layer: catalog · cart · orders · simulator  ◄── /api/*
             │            (safety.ts: diet and allergens)
             ▼
-         SQLite  (seeded from backend/data/)
+   SQLite (in-process) ──► Neon PostgreSQL (async write mirror via DATABASE_URL)
 ```
 
 | Path | Role |
 | --- | --- |
-| `frontend/` | Chat, cart, voice and group-order pages |
+| `frontend/` | Sign Up/Sign In, multi-chat sidebar, live cart, voice, group-order pages |
+| `backend/src/db.ts` | SQLite schema, dataset seeding, chat & message persistence helpers |
+| `backend/src/neon.ts` | Neon PostgreSQL schema, startup hydration, serialized write mirroring |
 | `backend/src/safety.ts` | Diet, allergen and untrusted-text rules |
 | `backend/src/commerce/` | Search, menus, cart, preview and place, lifecycle, group links |
 | `backend/src/mcp/` | Tool schemas and the Streamable HTTP server |
 | `backend/src/agent/` | Genie: turn loop, limit extraction, LLM loop, rule planner |
 | `backend/src/http/` | REST API, auth boundary, SSE, static files |
 
+## Data model
+
+| Table | Purpose |
+| --- | --- |
+| `restaurants`, `dishes` | Seeded catalog across 6 cities (120 restaurants, menus, allergens, prep times) |
+| `users`, `tokens` | User accounts (salted `scrypt` hashes), dietary/allergen profiles, SHA-256 session/MCP tokens |
+| `carts`, `cart_items` | Single-restaurant cart per user, including group-order `added_by` attribution |
+| `confirmations`, `orders` | Unchanged-cart confirmation IDs (5 min TTL) and order lifecycle state |
+| `group_links` | Shareable `/g/<code>` group-order invites (1 hour TTL) |
+| `chats`, `chat_messages`, `chat_logs` | Multi-chat threads, editable user/bot messages, and prompt audit logs |
+
 ## Choices and trade-offs
 
-**No dependencies.** Node 24 provides TypeScript execution, SQLite, HTTP, `fetch` and scrypt. This removes the install and build steps and the supply chain. The cost: the MCP transport (`backend/src/mcp/server.ts`) and a small JSON Schema validator are written here instead of coming from the official SDK. Only the stateless subset is implemented: `initialize`, `ping`, `tools/list`, `tools/call`; no sessions, resources or server-initiated messages.
+**Minimal dependencies.** Node runs the TypeScript directly (`--disable-warning=ExperimentalWarning`), with `pg` as the only runtime dependency for optional Neon PostgreSQL persistence. The MCP transport (`backend/src/mcp/server.ts`) and JSON Schema validator are implemented directly for the stateless subset (`initialize`, `ping`, `tools/list`, `tools/call`).
 
-**SQLite, not Postgres.** One file, transactions, enough for this load. It limits the app to one instance.
+**SQLite read cache + Neon PostgreSQL write mirror.** Commerce queries stay synchronous against local SQLite (keeping tests and read latency fast), while `backend/src/neon.ts` hydrates state on startup and mirrors every `INSERT`/`UPDATE`/`DELETE` in order to Neon PostgreSQL when `DATABASE_URL` is set. Trade-off: state survives container restarts on Render, though horizontal multi-instance scaling would require moving all reads to Postgres directly.
 
 **Commerce and MCP in one process.** MCP tools call the commerce functions directly. Genie still goes through `/mcp` over HTTP with the user's token, so it has no private path.
 

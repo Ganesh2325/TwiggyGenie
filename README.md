@@ -4,12 +4,13 @@ Order food from any AI assistant over MCP. One Node process serves the Twiggy Co
 
 ![Genie](docs/genie.png)
 
-No runtime dependencies: Node 24 runs the TypeScript directly, with built-in SQLite and HTTP. There is nothing to install or build.
+No build step required: Node 22/24 runs the TypeScript directly (`pg` is the only runtime dependency, used when `DATABASE_URL` is configured for Neon PostgreSQL; otherwise built-in SQLite works with zero setup).
 
 ## Run
 
 ```bash
-node -v        # 24 or newer
+node -v        # 22+ / 24 recommended
+npm install    # installs pg for optional Neon PostgreSQL sync
 npm start      # http://localhost:3000, seeds the dataset in backend/data/ on first run
 npm test       # 30 tests
 npm run eval   # 40 intents end to end
@@ -80,17 +81,19 @@ Genie adds: the model is not given `place_order` or `preview_order`; only the us
 
 **Limit:** with a third-party MCP client, the server cannot see whether a human said yes. It guarantees a preview preceded the order; asking the user is up to that client's model.
 
-## Features
+## Feature status
 
-- Sign up and log in; profile with address, diet, allergies and budget
-- Search by cuisine, veg, price, rating, spice and delivery ETA
-- Order lifecycle `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`, pushed into the chat over SSE
-- Streaming chat with an expandable tool-call trace and a live cart
-- "My usual" from past orders
-- Voice in and out (browser Web Speech API; Chrome and Edge)
-- Hinglish ("2 dosa chahiye 500 ke andar")
-- Group orders: friends add dishes from a shared link, filtered by the host's and their own restrictions
-- Suggestions by time of day
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Auth & Profile (`Sign Up → Sign In → Dashboard`) | Implemented | Input validation/sanitization, salted `scrypt` passwords, `HttpOnly` cookies, city/diet/allergens/budget |
+| Commerce API & Order Simulator | Implemented | 6 cities, 120 restaurants, `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` |
+| Remote MCP Server (`/mcp`) | Implemented | Streamable HTTP, per-user Bearer token, 8 typed tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) |
+| Genie Web Agent | Implemented | Gemini 3.5 Flash-Lite with deterministic planner fallback, multi-turn edits, `"yes"` confirmation gate |
+| Gemini-style Multi-Chat | Implemented | Persistent chats (`chats`, `chat_messages`, `chat_logs`), create, rename, delete, inline edit & resend |
+| Neon PostgreSQL Sync | Implemented | Mirrors all writes (`users`, `carts`, `orders`, `chats`, `chat_messages`, `chat_logs`) to Neon when `DATABASE_URL` is set |
+| Guardrails in Code | Implemented | Diet & allergen filtering, ₹2,000 / budget double-confirmation, prompt-injection stripping, unchanged-cart confirmation IDs |
+| Live SSE Order Tracking | Implemented | Real-time order status pushed to chat & Order Lifecycle tracker |
+| Voice, Hinglish, Group Orders, Suggestions | Implemented | Audio waveform voice input (auto-stop, manual submit), Hinglish constraints, `/g/<code>` group links, meal-time picks |
 
 ## Eval results
 
@@ -112,7 +115,13 @@ For 17 intents nothing in the user's city matches exactly (for example, no panee
 
 ## Deploy
 
-`render.yaml` and the `Dockerfile` are ready: on Render choose **New → Blueprint** and pick this repo. Set `TRUST_PROXY=true` behind a proxy. Use a persistent disk at `/app/var` if orders must survive redeploys.
+- **Backend (Render):** `render.yaml` and `Dockerfile` are ready (**New → Blueprint**). Set `TRUST_PROXY=true`, `DATABASE_URL` (Neon PostgreSQL), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, and `PUBLIC_URL` (if using a separate frontend domain).
+- **Frontend (Vercel, optional):** `vercel.json` serves `frontend/` and proxies `/api/*`, `/g/*`, and `/mcp` to the Render backend so `SameSite=Strict` cookies work seamlessly.
+
+## AI usage log
+
+- **Runtime Model:** Genie uses `gemini-3.5-flash-lite` via the OpenAI-compatible Gemini endpoint for natural-language tool calling (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`), with automatic fallback to the deterministic planner on rate limits or outages.
+- **Development Assistance:** AI coding assistance was used to implement and debug the Neon PostgreSQL sync layer (`backend/src/neon.ts`), Gemini-style multi-chat persistence and UI (`chats` / `chat_messages`), voice auto-stop handling, custom SVG branding, and Render + Vercel deployment configs. All business logic, guardrails, and tests (`30/30` passing) were verified locally and against live deployments.
 
 ## Layout
 
