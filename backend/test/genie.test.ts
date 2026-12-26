@@ -96,6 +96,26 @@ test("LLM mode: a model that tries to break the rules is stopped by code", async
   }
 });
 
+test("a rate-limited model is retried before falling back", async () => {
+  let requests = 0;
+  const llm = createServer((req: any, res: any) => {
+    req.resume();
+    if (++requests === 1) return res.writeHead(429, { "retry-after": "1" }).end();
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "What would you like?" } }] })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise<void>((r) => llm.listen(0, "127.0.0.1", r));
+  Object.assign(config.llm, { baseUrl: `http://127.0.0.1:${(llm.address() as any).port}`, apiKey: "test", model: "busy" });
+  try {
+    const reply = await app.chat(newUser().token, "hello");
+    assert.equal(requests, 2);
+    assert.equal(reply.events.find((e) => e.event === "metrics")!.data.planner, "llm");
+  } finally {
+    config.llm.apiKey = "";
+    llm.close();
+  }
+});
+
 test("LLM outage falls back to the deterministic planner", async () => {
   Object.assign(config.llm, { baseUrl: "http://127.0.0.1:1", apiKey: "test", model: "down" });
   try {

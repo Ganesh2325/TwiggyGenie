@@ -27,7 +27,7 @@ const SECURITY_HEADERS = {
 
 function serveStatic(res: any, file: string, type: string): void {
   res.writeHead(200, { "content-type": `${type}; charset=utf-8`, ...SECURITY_HEADERS });
-  res.end(readFileSync(new URL(`../../public/${file}`, import.meta.url)));
+  res.end(readFileSync(new URL(`../../../frontend/${file}`, import.meta.url)));
 }
 
 function openEventStream(res: any): (event: string, data: unknown) => void {

@@ -10,8 +10,8 @@ No runtime dependencies: Node 24 runs the TypeScript directly, with built-in SQL
 
 ```bash
 node -v        # 24 or newer
-npm start      # http://localhost:3000, seeds the dataset in data/ on first run
-npm test       # 28 tests
+npm start      # http://localhost:3000, seeds the dataset in backend/data/ on first run
+npm test       # 30 tests
 npm run eval   # 40 intents end to end
 ```
 
@@ -19,13 +19,15 @@ Or `docker build -t twiggy-genie . && docker run -p 3000:3000 twiggy-genie`.
 
 ### Genie's model
 
-Without a key, Genie uses a deterministic planner (free, offline, English and Hinglish). For a model, set three variables before `npm start` (see `.env.example`; any OpenAI-compatible endpoint with tool calling):
+Without a key, Genie uses a deterministic planner (free, offline, English and Hinglish). For a model, set three variables before `npm start` (any OpenAI-compatible endpoint with tool calling). Copy `.env.example` to `.env`, which is git-ignored, and fill in:
 
-```bash
-export LLM_BASE_URL=https://api.groq.com/openai/v1   # or Gemini / OpenRouter
-export LLM_API_KEY=...
-export LLM_MODEL=...                                  # a tool-calling model from your provider
+```ini
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_API_KEY=your-key-from-aistudio.google.com
+LLM_MODEL=gemini-3.5-flash-lite
 ```
+
+Then run `npm run check:llm`. See [docs/SETUP.md](docs/SETUP.md) for the free setup step by step.
 
 If the model call fails, Genie falls back to the deterministic planner. The guardrails are the same in both modes.
 
@@ -94,7 +96,7 @@ Genie adds: the model is not given `place_order` or `preview_order`; only the us
 
 `npm run eval` drives each intent over HTTP through Genie, sends "yes" to previews, accepts the first alternative when one is offered, and checks the placed orders against the raw dataset.
 
-Deterministic planner, all 40 intents ([full table](evals/results-rules.md)):
+Deterministic planner, all 40 intents ([full table](backend/evals/results-rules.md)):
 
 | Metric | Value |
 | --- | --- |
@@ -111,6 +113,16 @@ For 17 intents nothing in the user's city matches exactly (for example, no panee
 ## Deploy
 
 `render.yaml` and the `Dockerfile` are ready: on Render choose **New → Blueprint** and pick this repo. Set `TRUST_PROXY=true` behind a proxy. Use a persistent disk at `/app/var` if orders must survive redeploys.
+
+## Layout
+
+```
+frontend/          web app (HTML, CSS, JavaScript)
+backend/src/       commerce API, MCP server, Genie agent, HTTP
+backend/data/      official dataset (JSON is loaded; CSV is checked against it)
+backend/test/      tests
+backend/evals/     eval script and results
+```
 
 ## Configuration
 

@@ -13,20 +13,21 @@
    Commerce layer: catalog · cart · orders · simulator  ◄── /api/*
             │            (safety.ts: diet and allergens)
             ▼
-         SQLite  (seeded from data/)
+         SQLite  (seeded from backend/data/)
 ```
 
 | Path | Role |
 | --- | --- |
-| `src/safety.ts` | Diet, allergen and untrusted-text rules |
-| `src/commerce/` | Search, menus, cart, preview and place, lifecycle, group links |
-| `src/mcp/` | Tool schemas and the Streamable HTTP server |
-| `src/agent/` | Genie: turn loop, limit extraction, LLM loop, rule planner |
-| `src/http/` | REST API, auth boundary, SSE, static files |
+| `frontend/` | Chat, cart, voice and group-order pages |
+| `backend/src/safety.ts` | Diet, allergen and untrusted-text rules |
+| `backend/src/commerce/` | Search, menus, cart, preview and place, lifecycle, group links |
+| `backend/src/mcp/` | Tool schemas and the Streamable HTTP server |
+| `backend/src/agent/` | Genie: turn loop, limit extraction, LLM loop, rule planner |
+| `backend/src/http/` | REST API, auth boundary, SSE, static files |
 
 ## Choices and trade-offs
 
-**No dependencies.** Node 24 provides TypeScript execution, SQLite, HTTP, `fetch` and scrypt. This removes the install and build steps and the supply chain. The cost: the MCP transport (`src/mcp/server.ts`) and a small JSON Schema validator are written here instead of coming from the official SDK. Only the stateless subset is implemented: `initialize`, `ping`, `tools/list`, `tools/call`; no sessions, resources or server-initiated messages.
+**No dependencies.** Node 24 provides TypeScript execution, SQLite, HTTP, `fetch` and scrypt. This removes the install and build steps and the supply chain. The cost: the MCP transport (`backend/src/mcp/server.ts`) and a small JSON Schema validator are written here instead of coming from the official SDK. Only the stateless subset is implemented: `initialize`, `ping`, `tools/list`, `tools/call`; no sessions, resources or server-initiated messages.
 
 **SQLite, not Postgres.** One file, transactions, enough for this load. It limits the app to one instance.
 

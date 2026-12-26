@@ -16,6 +16,8 @@ export const config = {
     baseUrl: (env.LLM_BASE_URL ?? "").replace(/\/$/, ""),
     apiKey: env.LLM_API_KEY ?? "",
     model: env.LLM_MODEL ?? "",
+    /** Longest total wait for a rate-limited free tier before falling back to the rule planner. */
+    maxWaitMs: Number(env.LLM_MAX_WAIT_SECONDS ?? 8) * 1000,
     priceIn: Number(env.LLM_PRICE_IN ?? 0),
     priceOut: Number(env.LLM_PRICE_OUT ?? 0),
   },

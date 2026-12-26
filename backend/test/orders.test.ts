@@ -5,6 +5,7 @@ import { addToCart, viewCart } from "../src/commerce/cart.ts";
 import { advanceOrders, cancelOrder, getOrder, placeOrder, previewOrder } from "../src/commerce/orders.ts";
 import { search } from "../src/commerce/catalog.ts";
 import { updateProfile } from "../src/auth.ts";
+import { readFileSync } from "node:fs";
 
 // R001 (Bengaluru, open): D0001 ₹343, D0010 has peanut. R013 (Bengaluru) is closed.
 const code = (c: string) => (e: any) => e.code === c;
@@ -12,6 +13,29 @@ const code = (c: string) => (e: any) => e.code === c;
 test("dataset is seeded with its ids", () => {
   assert.equal((db.prepare("SELECT COUNT(*) n FROM restaurants").get() as any).n, 120);
   assert.equal((db.prepare("SELECT COUNT(*) n FROM dishes").get() as any).n, 3000);
+});
+
+test("the CSV and JSON copies of the official dataset agree", () => {
+  const read = (file: string) => readFileSync(new URL(`../data/${file}`, import.meta.url), "utf8");
+  const parseCsv = (text: string) => {
+    const rows = text.trim().split(/\r?\n/).map((line) =>
+      [...line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)].map((m) => m[1].replace(/^"|"$/g, "").replaceAll('""', '"')));
+    return rows.slice(1).map((row) => Object.fromEntries(rows[0].map((key, i) => [key, row[i]])));
+  };
+  for (const name of ["restaurants", "dishes"]) {
+    const json = JSON.parse(read(`${name}.json`));
+    const csv = parseCsv(read(`${name}.csv`));
+    assert.equal(csv.length, json.length);
+    json.forEach((record: any, i: number) => {
+      for (const [key, value] of Object.entries(record)) {
+        const cell = csv[i][key];
+        if (Array.isArray(value)) assert.equal(cell, value.join(";"), `${record.id} ${key}`);
+        else if (typeof value === "boolean") assert.equal(cell.toLowerCase(), String(value), `${record.id} ${key}`);
+        else if (typeof value === "number") assert.equal(Number(cell), value, `${record.id} ${key}`);
+        else assert.equal(cell, value, `${record.id} ${key}`);
+      }
+    });
+  }
 });
 
 test("search respects city, price, ETA, closed restaurants and safety", () => {

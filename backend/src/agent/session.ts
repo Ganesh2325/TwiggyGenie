@@ -20,4 +20,4 @@ export interface Turn {
   say: (text: string) => void;
 }
 
-export interface Usage { inputTokens: number; outputTokens: number }
+export interface Usage { inputTokens: number; outputTokens: number; waitMs: number }
