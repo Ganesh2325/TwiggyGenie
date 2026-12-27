@@ -566,7 +566,7 @@ $("#restSearch").oninput = (e) => {
 
 async function loadStorefront(maxEta = null) {
   $("#storefrontSub").textContent = `Open in ${me.city} · Filtered for ${DIET_LABELS[me.diet] || me.diet}${me.allergens?.length ? ` · No ${me.allergens.join(", ")}` : ""}`;
-  const qs = maxEta ? `?max_eta_minutes=${maxEta}` : "";
+  const qs = maxEta ? `?limit=100&max_eta_minutes=${maxEta}` : "?limit=100";
   const { restaurants } = await api(`/api/restaurants${qs}`);
   if (!maxEta) {
     cachedRestaurants = restaurants;
@@ -588,8 +588,8 @@ function renderStorefrontGrid(source = cachedRestaurants) {
       textContent: `No matching restaurants open in ${me.city} for your active dietary/allergen filters. Adjust Preferences or ask Genie AI!`,
     }));
   }
-  box.replaceChildren(...filtered.slice(0, 12).map((r) => {
-    const eta = r.matching_dishes?.[0]?.eta_minutes ?? r.eta_minutes ?? 30;
+  box.replaceChildren(...filtered.map((r) => {
+    const eta = r.dishes?.[0]?.eta_minutes ?? 30;
     return el("div", {
       className: "sf-card",
       onclick: () => openRestaurantMenuModal(r.id),
@@ -604,7 +604,7 @@ function renderStorefrontGrid(source = cachedRestaurants) {
     el("div", { className: "sf-body" },
       el("div", { className: "sf-title", textContent: formatRestaurantName(r.name) }),
       el("div", { className: "sf-sub" },
-        el("span", { textContent: r.open_hours || "Open now" }),
+        el("span", { textContent: `${r.matching_dishes} safe dishes` }),
         el("span", { textContent: "View Menu →" }))));
   }));
 }
