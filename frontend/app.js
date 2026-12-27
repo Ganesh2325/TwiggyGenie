@@ -275,7 +275,10 @@ async function createNewChat() {
 function renameChatDialog(chat) {
   const input = el("input", { value: chat.title, maxLength: 80, required: true });
   const error = el("p", { className: "error" });
-  const form = el("form", {}, el("label", {}, "Chat title ", input), el("button", { textContent: "Save" }), error);
+  const actions = el("div", { className: "dialog-actions" },
+    el("button", { type: "submit", textContent: "Save" }),
+    el("button", { type: "button", className: "ghost", textContent: "Close", onclick: () => $("#dialog").close() }));
+  const form = el("form", {}, el("label", {}, "Chat title ", input), actions, error);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -518,21 +521,47 @@ function openDialog(...children) {
   $("#dialogBody").replaceChildren(...children);
   $("#dialog").showModal();
 }
-$("#dialogClose").onclick = () => $("#dialog").close();
 
 async function shareCart() {
   const { code } = await api("/api/group", { method: "POST", body: {} });
   const url = `${location.origin}/g/${code}`;
+  const urlInput = el("input", { value: url, readOnly: true, "aria-label": "Group order link", onclick: () => urlInput.select() });
+  const copyIconBtn = el("button", { type: "button", className: "copy-icon-btn", title: "Copy link", "aria-label": "Copy link" });
+  copyIconBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  const copyBtn = el("button", { type: "button", className: "ghost", textContent: "Copy link" });
+  const doCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      urlInput.select();
+      document.execCommand("copy");
+    }
+    copyBtn.textContent = "Copied!";
+    copyIconBtn.title = "Copied!";
+    setTimeout(() => {
+      copyBtn.textContent = "Copy link";
+      copyIconBtn.title = "Copy link";
+    }, 1500);
+  };
+  copyIconBtn.onclick = doCopy;
+  copyBtn.onclick = doCopy;
+
   openDialog(
     el("h2", { textContent: "Group order" }),
-    el("p", { textContent: "Friends can add dishes for one hour. Only you can place the order." }),
-    el("pre", { className: "code", textContent: url }),
-    el("button", { textContent: "Refresh my cart", onclick: () => { refreshCart(); $("#dialog").close(); } }));
+    el("p", { className: "muted", textContent: "Friends can add dishes for one hour. Only you can place the order." }),
+    el("div", { className: "copy-field" }, urlInput, copyIconBtn),
+    el("div", { className: "dialog-actions" },
+      el("button", { type: "button", textContent: "Refresh my cart", onclick: () => { refreshCart(); $("#dialog").close(); } }),
+      copyBtn,
+      el("button", { type: "button", className: "ghost", textContent: "Close", onclick: () => $("#dialog").close() })));
 }
 
 $("#profileBtn").onclick = async () => {
   const error = el("p", { className: "error" });
-  const form = el("form", {}, await profileForm(me, true), el("button", { textContent: "Save Preferences" }), error);
+  const actions = el("div", { className: "dialog-actions" },
+    el("button", { type: "submit", textContent: "Save Preferences" }),
+    el("button", { type: "button", className: "ghost", textContent: "Close", onclick: () => $("#dialog").close() }));
+  const form = el("form", {}, await profileForm(me, true), actions, error);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
