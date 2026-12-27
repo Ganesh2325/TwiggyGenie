@@ -90,7 +90,20 @@ function renderProfileKPIs() {
   $("#profileBtn").textContent = `⚙ ${me.city} · ${DIET_LABELS[me.diet] || me.diet}`;
 }
 
+function setPasswordVisible(visible) {
+  $("#authPassword").type = visible ? "text" : "password";
+  $("#eyeOpen").hidden = visible;
+  $("#eyeClosed").hidden = !visible;
+  $("#togglePassword").title = visible ? "Hide password" : "Show password";
+  $("#togglePassword").setAttribute("aria-label", visible ? "Hide password" : "Show password");
+}
+
+$("#togglePassword").onclick = () => {
+  setPasswordVisible($("#authPassword").type === "password");
+};
+
 async function showAuth(notice = "") {
+  setPasswordVisible(false);
   $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = true;
   $("#auth").hidden = false;
   $("#auth").classList.toggle("signin-mode", !signingUp);
