@@ -121,6 +121,72 @@ h1 span { color: var(--accent); }
 .kpi-value { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Swiggy / Zomato Storefront Outside Chat */
+.storefront { max-width: 1520px; margin: 16px auto 0; padding: 0 24px; }
+.storefront-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.storefront-head h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+.storefront-controls { display: flex; gap: 10px; align-items: center; }
+.search-box { position: relative; display: flex; align-items: center; width: min(320px, 85vw); }
+.search-ico { position: absolute; left: 11px; font-size: 13px; pointer-events: none; opacity: 0.7; }
+.search-box input { padding: 8px 12px 8px 32px; border-radius: 999px; background: var(--card); }
+
+.storefront-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 14px;
+}
+.sf-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.sf-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sf-cover {
+  height: 92px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, var(--accent-soft), color-mix(in srgb, var(--accent-2) 16%, transparent));
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.sf-cover-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.sf-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.sf-cover-bottom { display: flex; justify-content: space-between; align-items: center; }
+.sf-emoji { font-size: 26px; line-height: 1; }
+.sf-eta { font-size: 11.5px; font-weight: 700; color: var(--ink); background: var(--card); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); }
+.sf-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.sf-title { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-sub { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+
+.bag-actions { display: flex; flex-direction: column; gap: 8px; }
+.checkout-btn {
+  width: 100%;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 6px 16px rgba(255, 90, 31, 0.25);
+}
+.bag-addr { font-size: 12px; color: var(--muted); padding: 6px 10px; background: var(--elevated); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 8px; }
+.menu-modal-list { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-right: 4px; }
+
 /* Main Workspace */
 main {
   display: grid;

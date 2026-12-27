@@ -117,6 +117,23 @@
     </div>
   </section>
 
+  <section id="storefront" class="storefront" aria-label="Discover restaurants" hidden>
+    <div class="storefront-head">
+      <div>
+        <h2>Restaurants near you</h2>
+        <p class="muted" id="storefrontSub">Curated for your dietary &amp; budget preferences</p>
+      </div>
+      <div class="storefront-controls">
+        <div class="search-box">
+          <span class="search-ico" aria-hidden="true">🔍</span>
+          <input id="restSearch" type="search" placeholder="Search restaurants or cuisines…" aria-label="Search restaurants">
+        </div>
+      </div>
+    </div>
+    <div id="cravingBar" class="craving-bar" aria-label="Quick cuisines and filters"></div>
+    <div id="storefrontGrid" class="storefront-grid"></div>
+  </section>
+
   <main id="app" hidden>
     <aside class="panel chats-sidebar">
       <div class="panel-head compact">
@@ -128,17 +145,15 @@
 
     <section class="panel chat">
       <div class="panel-head">
-        <div class="mode-tabs" role="tablist">
-          <button id="tabChat" class="mode-tab active" type="button" role="tab" aria-selected="true">✦ Genie AI</button>
-          <button id="tabExplore" class="mode-tab" type="button" role="tab" aria-selected="false">🍽 Explore Restaurants</button>
+        <div>
+          <h2>✦ Genie AI Concierge</h2>
+          <p class="muted">Order by chat or voice · Natural language &amp; Hinglish</p>
         </div>
         <label class="toggle">
           <input type="checkbox" id="speak">
           <span>Read replies aloud</span>
         </label>
       </div>
-
-      <div id="cravingBar" class="craving-bar" aria-label="Quick cravings"></div>
 
       <div id="chatView" class="view-pane">
         <div id="messages" aria-live="polite"></div>
@@ -156,10 +171,6 @@
           <input id="chatInput" placeholder="Try: Spicy veg under ₹300 in 30 minutes, no peanuts" maxlength="1000" autocomplete="off" aria-label="Message Genie">
           <button type="submit" class="send-btn">Send ↵</button>
         </form>
-      </div>
-
-      <div id="exploreView" class="view-pane" hidden>
-        <div id="exploreContent" class="explore-scroll"></div>
       </div>
     </section>
 
