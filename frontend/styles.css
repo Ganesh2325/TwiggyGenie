@@ -530,10 +530,13 @@ pre.code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ele
   background: transparent;
   color: var(--muted);
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
 }
-.eye-btn:hover { color: var(--accent); background: var(--card); filter: none; }
+.eye-btn:hover { color: #fff; background: var(--accent); filter: none; }
+.eye-btn .eye-slash { transform-origin: center; transition: opacity 0.18s ease, transform 0.18s ease; }
+.eye-btn.is-visible .eye-slash { opacity: 0; transform: scale(0.4); }
 @media (max-width: 540px) { .auth-grid, .profile-grid { grid-template-columns: 1fr; } }
