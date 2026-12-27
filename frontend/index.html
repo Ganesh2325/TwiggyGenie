@@ -110,28 +110,29 @@
 
   <section id="kpiStrip" class="kpi-strip" aria-label="Session overview" hidden>
     <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-icon">📍</span><span class="kpi-label">Delivery Zone</span></div>
+      <span class="kpi-label">Delivery Zone</span>
       <strong id="kpiCity" class="kpi-value">—</strong>
       <span id="kpiAddress" class="kpi-sub">Loading location…</span>
     </div>
     <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-icon">🥗</span><span class="kpi-label">Dietary Preference</span></div>
+      <span class="kpi-label">Dietary Preference</span>
       <strong id="kpiDiet" class="kpi-value">—</strong>
       <span id="kpiAllergens" class="kpi-sub">No allergen filters</span>
     </div>
     <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-icon">💳</span><span class="kpi-label">Budget Cap</span></div>
+      <span class="kpi-label">Budget Cap</span>
       <strong id="kpiBudget" class="kpi-value">—</strong>
+      <span id="kpiOrders" class="kpi-sub" hidden>0 active orders</span>
       <span class="kpi-sub">2nd confirm above ₹2,000</span>
     </div>
     <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-icon">🛍</span><span class="kpi-label">Live Bag &amp; Orders</span></div>
+      <span class="kpi-label">Active Cart</span>
       <strong id="kpiCart" class="kpi-value">₹0</strong>
-      <span id="kpiOrders" class="kpi-sub">0 active orders</span>
+      <span id="kpiCartSub" class="kpi-sub">Empty</span>
     </div>
   </section>
 
-  <section id="storefront" class="storefront" aria-label="Discover restaurants" hidden>
+  <section id="storefront" class="storefront view-enter" aria-label="Discover restaurants" hidden>
     <div class="storefront-head">
       <div>
         <h2>Restaurants near you</h2>
@@ -139,7 +140,7 @@
       </div>
       <div class="storefront-controls">
         <div class="search-box">
-          <span class="search-ico" aria-hidden="true">🔍</span>
+          <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input id="restSearch" type="search" placeholder="Search restaurants or cuisines…" aria-label="Search restaurants">
         </div>
       </div>
@@ -148,7 +149,7 @@
     <div id="storefrontGrid" class="storefront-grid"></div>
   </section>
 
-  <main id="app" hidden>
+  <main id="app" class="view-enter" hidden>
     <aside class="panel chats-sidebar">
       <div class="panel-head compact">
         <h2>Chats</h2>
@@ -160,7 +161,7 @@
     <section class="panel chat">
       <div class="panel-head">
         <div>
-          <h2>✦ Genie AI Concierge</h2>
+          <h2>Genie AI Concierge</h2>
           <p class="muted">Order by chat or voice · Natural language &amp; Hinglish</p>
         </div>
         <label class="toggle">
@@ -187,24 +188,29 @@
         </form>
       </div>
     </section>
-
-    <aside>
-      <section class="panel side-panel">
-        <div class="panel-head compact">
-          <h2>Your Bag</h2>
-          <span class="badge">Single-Restaurant Lock</span>
-        </div>
-        <div id="cart"></div>
-      </section>
-      <section class="panel side-panel">
-        <div class="panel-head compact">
-          <h2>Order Lifecycle</h2>
-          <span class="badge">Real-Time SSE</span>
-        </div>
-        <div id="orders"></div>
-      </section>
-    </aside>
   </main>
+
+  <section id="ordersView" class="orders-page view-enter" aria-label="Your orders" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Your Orders</h2>
+          <p class="muted">Live order lifecycle updates in real time</p>
+        </div>
+        <span class="badge">Live Tracking</span>
+      </div>
+      <div id="orders"></div>
+    </div>
+  </section>
+
+  <div id="cartBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="cartDrawer" class="cart-drawer" aria-label="Shopping cart" hidden>
+    <div class="drawer-head">
+      <h2>Cart</h2>
+      <button id="cartClose" type="button" class="ghost small" aria-label="Close cart">✕</button>
+    </div>
+    <div id="cart" class="drawer-body"></div>
+  </aside>
 
   <dialog id="dialog"><div id="dialogBody"></div></dialog>
   <script src="/app.js" type="module"></script>
