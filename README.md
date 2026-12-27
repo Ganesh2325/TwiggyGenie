@@ -22,14 +22,11 @@ Ordering food online usually means scrolling through dozens of menus and checkin
 
 ## Visual Tour
 
-### 1. Browse Restaurants & Live Bag
+### 1. Browse Restaurants
 ![Restaurants Storefront](docs/restaurants.jpg)
 
 ### 2. Genie AI Concierge (Multi-Chat & Voice)
 ![Genie AI Multi-Chat](docs/genie-chat.png)
-
-### 3. Quick Sign Up & Dietary Profile
-![Sign Up Profile](docs/signup.png)
 
 ---
 
