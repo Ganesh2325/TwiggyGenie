@@ -7,9 +7,20 @@ const el = (tag, props = {}, ...children) => {
 };
 const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "soy", "egg", "shellfish"];
 const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
+const CRAVINGS = [
+  { label: "🔥 All", cuisine: "", prompt: "Recommend popular dishes near me" },
+  { label: "🍛 Biryani", cuisine: "Biryani", prompt: "Best biryani under ₹350" },
+  { label: "🥘 South Indian", cuisine: "South Indian", prompt: "South Indian food in 30 minutes" },
+  { label: "🍜 Chinese", cuisine: "Chinese", prompt: "Spicy Chinese noodles or fried rice" },
+  { label: "🍲 North Indian", cuisine: "North Indian", prompt: "North Indian curry and naan" },
+  { label: "🍰 Desserts", cuisine: "Desserts", prompt: "Sweet desserts under ₹200" },
+];
 const DIET_LABELS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
 let conversationId = null;
 let chats = [];
+let activeTab = "chat";
+let selectedCuisine = "";
 let me = null;
 let signingUp = true;
 let stream = null;
@@ -159,6 +170,8 @@ async function start() {
   $("#auth").hidden = true;
   $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = false;
   renderProfileKPIs();
+  renderCravingBar();
+  switchTab("chat");
   await Promise.all([loadChats(), refreshCart(), refreshOrders(), showSuggestions()]);
   stream?.close();
   stream = new EventSource("/api/orders/stream");
@@ -487,24 +500,114 @@ async function changeQuantity(dishId, quantity) {
   }
 }
 
+function renderCravingBar() {
+  $("#cravingBar").replaceChildren(...CRAVINGS.map((c) => el("button", {
+    type: "button",
+    className: `craving-pill${activeTab === "explore" && selectedCuisine === c.cuisine ? " active" : ""}`,
+    textContent: c.label,
+    onclick: () => {
+      selectedCuisine = c.cuisine;
+      renderCravingBar();
+      if (activeTab === "explore") {
+        loadExploreRestaurants();
+      } else {
+        send(c.prompt);
+      }
+    },
+  })));
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  $("#tabChat").classList.toggle("active", tab === "chat");
+  $("#tabExplore").classList.toggle("active", tab === "explore");
+  $("#tabChat").setAttribute("aria-selected", String(tab === "chat"));
+  $("#tabExplore").setAttribute("aria-selected", String(tab === "explore"));
+  $("#chatView").hidden = tab !== "chat";
+  $("#exploreView").hidden = tab !== "explore";
+  renderCravingBar();
+  if (tab === "explore") loadExploreRestaurants();
+}
+
+$("#tabChat").onclick = () => switchTab("chat");
+$("#tabExplore").onclick = () => switchTab("explore");
+
+async function loadExploreRestaurants() {
+  const box = $("#exploreContent");
+  box.replaceChildren(el("p", { className: "muted", textContent: "Loading restaurants near you…" }));
+  const qs = selectedCuisine ? `?cuisine=${encodeURIComponent(selectedCuisine)}` : "";
+  const { restaurants } = await api(`/api/restaurants${qs}`);
+  if (!restaurants.length) {
+    return box.replaceChildren(el("p", { className: "muted", textContent: "No matching restaurants open right now for your dietary filters." }));
+  }
+  const grid = el("div", { className: "rest-grid" }, ...restaurants.map((r) => el("div", { className: "rest-card" },
+    el("div", { className: "rest-banner" },
+      el("span", { className: "rest-cuisine", textContent: r.cuisine }),
+      el("span", { className: "rating-pill", textContent: `★ ${Number(r.rating).toFixed(1)}` })),
+    el("div", { className: "rest-body" },
+      el("div", { className: "rest-name", textContent: formatRestaurantName(r.name) }),
+      el("div", { className: "rest-meta" },
+        el("span", { textContent: `⚡ ~${r.eta_minutes ?? 30} min` }),
+        el("span", { textContent: r.open_hours || "Open now" })),
+      el("div", { className: "rest-actions" },
+        el("button", { type: "button", className: "ghost small", textContent: "View Menu →", onclick: () => openRestaurantMenu(r.id) }))))));
+  box.replaceChildren(grid);
+}
+
+async function openRestaurantMenu(restaurantId) {
+  const box = $("#exploreContent");
+  box.replaceChildren(el("p", { className: "muted", textContent: "Loading menu…" }));
+  const { restaurant, dishes } = await api(`/api/restaurants/${restaurantId}/menu`);
+  const head = el("div", { className: "menu-head" },
+    el("div", {},
+      el("h2", { textContent: formatRestaurantName(restaurant.name) }),
+      el("p", { className: "muted", textContent: `${restaurant.cuisine} · ★ ${Number(restaurant.rating).toFixed(1)} · Safe for ${DIET_LABELS[me.diet] || me.diet}` })),
+    el("button", { type: "button", className: "ghost small", textContent: "← All Restaurants", onclick: loadExploreRestaurants }));
+  const list = el("div", { className: "dish-list" }, ...(dishes.length ? dishes.map((d) => {
+    const btn = el("button", {
+      type: "button",
+      className: "add-pill",
+      textContent: "+ ADD",
+      onclick: async () => {
+        try {
+          renderCart(await api("/api/cart/items", { method: "POST", body: { dish_id: d.id, quantity: 1 } }));
+          btn.textContent = "✓ Added";
+          setTimeout(() => (btn.textContent = "+ ADD"), 1100);
+        } catch (err) {
+          addMessage("event", err.message);
+        }
+      },
+    });
+    return el("div", { className: "dish-card" },
+      el("div", { className: "dish-info" },
+        el("div", { className: "dish-title-row" },
+          el("span", { className: `veg-mark${d.veg_type === "veg" ? "" : " nonveg"}`, title: d.veg_type }),
+          el("span", { textContent: d.name })),
+        el("div", { className: "muted", textContent: `₹${d.price} · ${d.prep_minutes} min prep${d.spice_level >= 3 ? " · 🌶 Spicy" : ""}` })),
+      btn);
+  }) : [el("p", { className: "muted", textContent: "No dishes match your dietary/allergen filters here." })]));
+  box.replaceChildren(head, list);
+}
+
 function renderCart(cart) {
   $("#kpiCart").textContent = `₹${cart.total || 0}`;
   const box = $("#cart");
-  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Your cart is empty. Ask Genie for a dish to begin." }));
+  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Your bag is empty. Ask Genie or explore restaurants to add dishes." }));
   const rows = cart.items.map((i) => el("div", { className: "row" },
     el("div", {},
       el("div", { textContent: i.name }),
       el("div", { className: "muted", textContent: `₹${i.line_total}${i.added_by ? ` · added by ${i.added_by}` : ""}` })),
-    el("div", {},
-      el("button", { className: "ghost small", textContent: "−", ariaLabel: "Decrease", onclick: () => changeQuantity(i.dish_id, i.quantity - 1) }),
-      ` ${i.quantity} `,
-      el("button", { className: "ghost small", textContent: "+", ariaLabel: "Increase", onclick: () => changeQuantity(i.dish_id, i.quantity + 1) }))));
+    el("div", { className: "qty-stepper" },
+      el("button", { type: "button", textContent: "−", ariaLabel: "Decrease", onclick: () => changeQuantity(i.dish_id, i.quantity - 1) }),
+      el("span", { textContent: String(i.quantity) }),
+      el("button", { type: "button", textContent: "+", ariaLabel: "Increase", onclick: () => changeQuantity(i.dish_id, i.quantity + 1) }))));
   box.replaceChildren(
     el("div", { className: "rest-title", textContent: formatRestaurantName(cart.restaurant.name) }),
     ...rows,
-    el("div", { className: "cart-total" },
-      el("strong", { textContent: `Total ₹${cart.total}` }),
-      el("span", { className: "muted", textContent: `ETA ~${cart.eta_minutes} min` })),
+    el("div", { className: "bill-box" },
+      el("div", { className: "bill-row" }, el("span", { textContent: "Item Total" }), el("span", { textContent: `₹${cart.total}` })),
+      el("div", { className: "bill-row" }, el("span", { textContent: `Delivery (${cart.eta_minutes} min)` }), el("span", { className: "free-tag", textContent: "FREE" })),
+      el("div", { className: "bill-row total" }, el("span", { textContent: "To Pay" }), el("span", { textContent: `₹${cart.total}` }))),
     ...cart.warnings.map((w) => el("p", { className: "error", textContent: w })),
     el("button", { className: "ghost", textContent: "Invite friends to group order", onclick: shareCart }));
 }
@@ -517,6 +620,7 @@ async function refreshOrders() {
   $("#orders").replaceChildren(...(orders.length ? orders.slice(0, 4).map((o) => {
     const idx = ORDER_STEPS.indexOf(o.status);
     const bar = el("div", { className: "steps" }, ...ORDER_STEPS.map((_, i) => el("div", { className: `step${i <= idx ? " done" : ""}` })));
+    const labels = el("div", { className: "step-labels" }, ...STEP_LABELS.map((lbl, i) => el("span", { className: i <= idx ? "done" : "", textContent: lbl })));
     return el("div", { className: "order-card" },
       el("div", { className: "order-top" },
         el("div", {},
@@ -526,7 +630,8 @@ async function refreshOrders() {
           await api(`/api/orders/${o.order_id}/cancel`, { method: "POST", body: {} }).catch((e) => addMessage("event", e.message));
           refreshOrders();
         } })] : [])),
-      bar);
+      bar,
+      labels);
   }) : [el("p", { className: "muted", textContent: "No orders placed yet." })]));
 }
 
