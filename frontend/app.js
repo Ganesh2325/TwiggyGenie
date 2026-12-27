@@ -121,6 +121,7 @@ $("#togglePassword").onclick = (e) => {
 async function showAuth(notice = "") {
   setPasswordVisible(false);
   closeCartDrawer();
+  document.body.classList.remove("genie-mode");
   $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = $("#storefront").hidden = $("#ordersView").hidden = true;
   $("#auth").hidden = false;
   $("#auth").classList.toggle("signin-mode", !signingUp);
@@ -170,6 +171,7 @@ $("#authForm").onsubmit = async (e) => {
 
 function switchView(view) {
   activeView = view;
+  document.body.classList.toggle("genie-mode", view === "genie");
   $("#storefront").hidden = view !== "discover";
   $("#app").hidden = view !== "genie";
   $("#ordersView").hidden = view !== "orders";
@@ -555,6 +557,19 @@ function renderCravingBar() {
       fastOnly = c.fastOnly;
       renderCravingBar();
       loadStorefront(fastOnly ? 30 : null);
+    },
+  })));
+  $("#chatCravings").replaceChildren(...pills.map((c) => el("button", {
+    type: "button",
+    className: "craving-pill",
+    textContent: c.label,
+    onclick: () => {
+      const prompt = c.fastOnly
+        ? "Recommend food arriving under 30 minutes"
+        : c.cuisine
+          ? `Recommend ${c.cuisine} food`
+          : "Recommend popular food near me";
+      send(prompt);
     },
   })));
 }

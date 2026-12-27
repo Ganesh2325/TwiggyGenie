@@ -246,6 +246,14 @@ h1 span { color: var(--accent); }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
 
+/* Exact 100vh fit for Genie AI (only chat messages & chat list scroll) */
+body.genie-mode { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+body.genie-mode .kpi-strip { width: 100%; padding-top: 10px; flex-shrink: 0; }
+body.genie-mode .kpi-card { padding: 10px 14px; }
+body.genie-mode main { flex: 1; min-height: 0; width: 100%; padding: 12px 24px 16px; }
+body.genie-mode .chats-sidebar, body.genie-mode .chat { height: 100%; min-height: 0; }
+.chat-cravings { margin-bottom: 8px; padding-bottom: 8px; flex-shrink: 0; }
+
 /* Main Workspace (2-column Genie AI) */
 main {
   display: grid;
