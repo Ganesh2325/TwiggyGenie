@@ -105,6 +105,8 @@ function setPasswordVisible(visible) {
   $("#authPassword").type = visible ? "text" : "password";
   $("#eyeOpen").hidden = !visible;
   $("#eyeClosed").hidden = visible;
+  $("#eyeOpen").style.display = visible ? "block" : "none";
+  $("#eyeClosed").style.display = visible ? "none" : "block";
   $("#togglePassword").title = visible ? "Hide password" : "Show password";
   $("#togglePassword").setAttribute("aria-label", visible ? "Hide password" : "Show password");
 }
