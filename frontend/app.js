@@ -8,26 +8,19 @@ const el = (tag, props = {}, ...children) => {
 const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "soy", "egg", "shellfish"];
 const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
-const CUISINE_EMOJI = {
-  Biryani: "🍛",
-  "South Indian": "🥘",
-  Chinese: "🍜",
-  "North Indian": "🍲",
-  Desserts: "🍰",
-  "Street Food": "🌮",
-};
 const CRAVINGS = [
-  { label: "🔥 All", cuisine: "", fastOnly: false },
-  { label: "⚡ Under 30 min", cuisine: "", fastOnly: true },
-  { label: "🍛 Biryani", cuisine: "Biryani", fastOnly: false },
-  { label: "🥘 South Indian", cuisine: "South Indian", fastOnly: false },
-  { label: "🍜 Chinese", cuisine: "Chinese", fastOnly: false },
-  { label: "🍲 North Indian", cuisine: "North Indian", fastOnly: false },
-  { label: "🍰 Desserts", cuisine: "Desserts", fastOnly: false },
+  { label: "All", cuisine: "", fastOnly: false },
+  { label: "Under 30 min", cuisine: "", fastOnly: true },
+  { label: "Biryani", cuisine: "Biryani", fastOnly: false },
+  { label: "South Indian", cuisine: "South Indian", fastOnly: false },
+  { label: "Chinese", cuisine: "Chinese", fastOnly: false },
+  { label: "North Indian", cuisine: "North Indian", fastOnly: false },
+  { label: "Desserts", cuisine: "Desserts", fastOnly: false },
 ];
 const DIET_LABELS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-vegetarian" };
 let conversationId = null;
 let chats = [];
+let activeView = "discover";
 let selectedCuisine = "";
 let fastOnly = false;
 let searchQuery = "";
@@ -109,7 +102,7 @@ function renderProfileKPIs() {
     ? `Blocking: ${me.allergens.map((a) => a.replace("_", " ")).join(", ")}`
     : "No allergen filters";
   $("#kpiBudget").textContent = me.budget ? `₹${me.budget} / order` : "No cap set";
-  $("#profileBtn").textContent = `⚙ ${me.city} · ${DIET_LABELS[me.diet] || me.diet}`;
+  $("#profileBtn").textContent = `${me.city} · ${DIET_LABELS[me.diet] || me.diet}`;
 }
 
 function setPasswordVisible(visible) {
@@ -127,7 +120,8 @@ $("#togglePassword").onclick = (e) => {
 
 async function showAuth(notice = "") {
   setPasswordVisible(false);
-  $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = $("#storefront").hidden = true;
+  closeCartDrawer();
+  $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = $("#storefront").hidden = $("#ordersView").hidden = true;
   $("#auth").hidden = false;
   $("#auth").classList.toggle("signin-mode", !signingUp);
   $("#authNameWrap").hidden = !signingUp;
@@ -174,6 +168,33 @@ $("#authForm").onsubmit = async (e) => {
   }
 };
 
+function switchView(view) {
+  activeView = view;
+  $("#storefront").hidden = view !== "discover";
+  $("#app").hidden = view !== "genie";
+  $("#ordersView").hidden = view !== "orders";
+  $("#navDiscover").classList.toggle("active", view === "discover");
+  $("#navGenie").classList.toggle("active", view === "genie");
+  $("#ordersBtn").classList.toggle("active", view === "orders");
+}
+
+function openCartDrawer() {
+  $("#cartBackdrop").hidden = false;
+  $("#cartDrawer").hidden = false;
+}
+
+function closeCartDrawer() {
+  $("#cartBackdrop").hidden = true;
+  $("#cartDrawer").hidden = true;
+}
+
+$("#navDiscover").onclick = () => switchView("discover");
+$("#navGenie").onclick = () => switchView("genie");
+$("#ordersBtn").onclick = () => switchView("orders");
+$("#cartBtn").onclick = () => openCartDrawer();
+$("#cartClose").onclick = () => closeCartDrawer();
+$("#cartBackdrop").onclick = () => closeCartDrawer();
+
 async function start() {
   try {
     me = await api("/api/me");
@@ -182,9 +203,10 @@ async function start() {
     return showAuth();
   }
   $("#auth").hidden = true;
-  $("#app").hidden = $("#nav").hidden = $("#kpiStrip").hidden = $("#storefront").hidden = false;
+  $("#nav").hidden = $("#kpiStrip").hidden = false;
   renderProfileKPIs();
   renderCravingBar();
+  switchView("discover");
   await Promise.all([loadStorefront(), loadChats(), refreshCart(), refreshOrders(), showSuggestions()]);
   stream?.close();
   stream = new EventSource("/api/orders/stream");
@@ -550,7 +572,7 @@ function renderStorefrontGrid() {
   if (!filtered.length) {
     return box.replaceChildren(el("p", { className: "muted", textContent: "No matching restaurants open right now. Try clearing filters or ask Genie AI!" }));
   }
-  box.replaceChildren(...filtered.slice(0, 8).map((r) => el("div", {
+  box.replaceChildren(...filtered.slice(0, 12).map((r) => el("div", {
     className: "sf-card",
     onclick: () => openRestaurantMenuModal(r.id),
   },
@@ -559,13 +581,13 @@ function renderStorefrontGrid() {
       el("span", { className: "sf-tag", textContent: r.cuisine }),
       el("span", { className: "rating-pill", textContent: `★ ${Number(r.rating).toFixed(1)}` })),
     el("div", { className: "sf-cover-bottom" },
-      el("span", { className: "sf-emoji", textContent: CUISINE_EMOJI[r.cuisine] || "🍽" }),
-      el("span", { className: "sf-eta", textContent: `⚡ ${r.eta_minutes ?? 30} min` }))),
+      el("span", { className: "sf-eta", textContent: `${r.eta_minutes ?? 30} min` }),
+      el("span", { className: "free-tag", textContent: "FREE DELIVERY" }))),
   el("div", { className: "sf-body" },
     el("div", { className: "sf-title", textContent: formatRestaurantName(r.name) }),
     el("div", { className: "sf-sub" },
       el("span", { textContent: r.open_hours || "Open now" }),
-      el("span", { className: "free-tag", textContent: "FREE DELIVERY" }))))));
+      el("span", { textContent: "View Menu →" }))))));
 }
 
 async function openRestaurantMenuModal(restaurantId) {
@@ -619,12 +641,16 @@ async function startCheckoutFlow() {
             confirmBtn.onclick = async () => {
               await api("/api/orders", { method: "POST", body: { confirmation_id: placed.confirmation_id } });
               $("#dialog").close();
+              closeCartDrawer();
               await Promise.all([refreshCart(), refreshOrders()]);
+              switchView("orders");
             };
             return;
           }
           $("#dialog").close();
+          closeCartDrawer();
           await Promise.all([refreshCart(), refreshOrders()]);
+          switchView("orders");
         } catch (err) {
           confirmBtn.disabled = false;
           confirmBtn.textContent = `Confirm & Pay ₹${preview.total}`;
@@ -648,9 +674,13 @@ async function startCheckoutFlow() {
 }
 
 function renderCart(cart) {
+  const count = cart.items.reduce((sum, i) => sum + i.quantity, 0);
   $("#kpiCart").textContent = `₹${cart.total || 0}`;
+  $("#kpiCartSub").textContent = count ? `${count} item${count > 1 ? "s" : ""}` : "Empty";
+  $("#cartBadge").hidden = count === 0;
+  $("#cartBadge").textContent = String(count);
   const box = $("#cart");
-  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Your bag is empty. Pick a restaurant above or ask Genie!" }));
+  if (!cart.items.length) return box.replaceChildren(el("p", { className: "muted", textContent: "Your cart is empty. Pick a restaurant or ask Genie to add dishes." }));
   const rows = cart.items.map((i) => el("div", { className: "row" },
     el("div", {},
       el("div", { textContent: i.name }),
@@ -661,7 +691,7 @@ function renderCart(cart) {
       el("button", { type: "button", textContent: "+", ariaLabel: "Increase", onclick: () => changeQuantity(i.dish_id, i.quantity + 1) }))));
   box.replaceChildren(
     el("div", { className: "rest-title", textContent: formatRestaurantName(cart.restaurant.name) }),
-    el("div", { className: "bag-addr", textContent: `📍 ${me.address}, ${me.city}` }),
+    el("div", { className: "bag-addr", textContent: `Delivering to ${me.address}, ${me.city}` }),
     ...rows,
     el("div", { className: "bill-box" },
       el("div", { className: "bill-row" }, el("span", { textContent: "Item Total" }), el("span", { textContent: `₹${cart.total}` })),
@@ -678,6 +708,8 @@ async function refreshOrders() {
   const orders = await api("/api/orders");
   const activeCount = orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).length;
   $("#kpiOrders").textContent = `${activeCount} active · ${orders.length} total`;
+  $("#ordersBadge").hidden = activeCount === 0;
+  $("#ordersBadge").textContent = String(activeCount);
   $("#orders").replaceChildren(...(orders.length ? orders.slice(0, 4).map((o) => {
     const idx = ORDER_STEPS.indexOf(o.status);
     const bar = el("div", { className: "steps" }, ...ORDER_STEPS.map((_, i) => el("div", { className: `step${i <= idx ? " done" : ""}` })));
