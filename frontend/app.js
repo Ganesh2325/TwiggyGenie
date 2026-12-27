@@ -109,8 +109,10 @@ function setPasswordVisible(visible) {
   $("#togglePassword").setAttribute("aria-label", visible ? "Hide password" : "Show password");
 }
 
-$("#togglePassword").onclick = () => {
+$("#togglePassword").onclick = (e) => {
+  e.preventDefault();
   setPasswordVisible($("#authPassword").type === "password");
+  $("#authPassword").focus();
 };
 
 async function showAuth(notice = "") {
@@ -135,6 +137,8 @@ async function showAuth(notice = "") {
 
 $("#authToggle").onclick = () => {
   signingUp = !signingUp;
+  $("#authForm").reset();
+  setPasswordVisible(false);
   showAuth();
 };
 
