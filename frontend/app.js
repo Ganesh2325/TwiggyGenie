@@ -535,8 +535,18 @@ async function changeQuantity(dishId, quantity) {
   }
 }
 
+function buildCravingPills() {
+  const cuisines = [...new Set(cachedRestaurants.map((r) => r.cuisine))];
+  return [
+    { label: "All", cuisine: "", fastOnly: false },
+    { label: "Under 30 min", cuisine: "", fastOnly: true },
+    ...cuisines.map((c) => ({ label: c, cuisine: c, fastOnly: false })),
+  ];
+}
+
 function renderCravingBar() {
-  $("#cravingBar").replaceChildren(...CRAVINGS.map((c) => el("button", {
+  const pills = buildCravingPills();
+  $("#cravingBar").replaceChildren(...pills.map((c) => el("button", {
     type: "button",
     className: `craving-pill${selectedCuisine === c.cuisine && fastOnly === c.fastOnly ? " active" : ""}`,
     textContent: c.label,
@@ -544,7 +554,7 @@ function renderCravingBar() {
       selectedCuisine = c.cuisine;
       fastOnly = c.fastOnly;
       renderCravingBar();
-      renderStorefrontGrid();
+      loadStorefront(fastOnly ? 30 : null);
     },
   })));
 }
@@ -554,40 +564,49 @@ $("#restSearch").oninput = (e) => {
   renderStorefrontGrid();
 };
 
-async function loadStorefront() {
+async function loadStorefront(maxEta = null) {
   $("#storefrontSub").textContent = `Open in ${me.city} · Filtered for ${DIET_LABELS[me.diet] || me.diet}${me.allergens?.length ? ` · No ${me.allergens.join(", ")}` : ""}`;
-  const { restaurants } = await api("/api/restaurants");
-  cachedRestaurants = restaurants;
-  renderStorefrontGrid();
+  const qs = maxEta ? `?max_eta_minutes=${maxEta}` : "";
+  const { restaurants } = await api(`/api/restaurants${qs}`);
+  if (!maxEta) {
+    cachedRestaurants = restaurants;
+    renderCravingBar();
+  }
+  renderStorefrontGrid(restaurants);
 }
 
-function renderStorefrontGrid() {
+function renderStorefrontGrid(source = cachedRestaurants) {
   const box = $("#storefrontGrid");
-  const filtered = cachedRestaurants.filter((r) => {
+  const filtered = source.filter((r) => {
     if (selectedCuisine && r.cuisine !== selectedCuisine) return false;
-    if (fastOnly && (r.eta_minutes ?? 35) > 30) return false;
     if (searchQuery && !`${r.name} ${r.cuisine}`.toLowerCase().includes(searchQuery)) return false;
     return true;
   });
   if (!filtered.length) {
-    return box.replaceChildren(el("p", { className: "muted", textContent: "No matching restaurants open right now. Try clearing filters or ask Genie AI!" }));
+    return box.replaceChildren(el("p", {
+      className: "muted",
+      textContent: `No matching restaurants open in ${me.city} for your active dietary/allergen filters. Adjust Preferences or ask Genie AI!`,
+    }));
   }
-  box.replaceChildren(...filtered.slice(0, 12).map((r) => el("div", {
-    className: "sf-card",
-    onclick: () => openRestaurantMenuModal(r.id),
-  },
-  el("div", { className: "sf-cover" },
-    el("div", { className: "sf-cover-top" },
-      el("span", { className: "sf-tag", textContent: r.cuisine }),
-      el("span", { className: "rating-pill", textContent: `★ ${Number(r.rating).toFixed(1)}` })),
-    el("div", { className: "sf-cover-bottom" },
-      el("span", { className: "sf-eta", textContent: `${r.eta_minutes ?? 30} min` }),
-      el("span", { className: "free-tag", textContent: "FREE DELIVERY" }))),
-  el("div", { className: "sf-body" },
-    el("div", { className: "sf-title", textContent: formatRestaurantName(r.name) }),
-    el("div", { className: "sf-sub" },
-      el("span", { textContent: r.open_hours || "Open now" }),
-      el("span", { textContent: "View Menu →" }))))));
+  box.replaceChildren(...filtered.slice(0, 12).map((r) => {
+    const eta = r.matching_dishes?.[0]?.eta_minutes ?? r.eta_minutes ?? 30;
+    return el("div", {
+      className: "sf-card",
+      onclick: () => openRestaurantMenuModal(r.id),
+    },
+    el("div", { className: "sf-cover" },
+      el("div", { className: "sf-cover-top" },
+        el("span", { className: "sf-tag", textContent: r.cuisine }),
+        el("span", { className: "rating-pill", textContent: `★ ${Number(r.rating).toFixed(1)}` })),
+      el("div", { className: "sf-cover-bottom" },
+        el("span", { className: "sf-eta", textContent: `${eta} min` }),
+        el("span", { className: "free-tag", textContent: "FREE DELIVERY" }))),
+    el("div", { className: "sf-body" },
+      el("div", { className: "sf-title", textContent: formatRestaurantName(r.name) }),
+      el("div", { className: "sf-sub" },
+        el("span", { textContent: r.open_hours || "Open now" }),
+        el("span", { textContent: "View Menu →" }))));
+  }));
 }
 
 async function openRestaurantMenuModal(restaurantId) {
